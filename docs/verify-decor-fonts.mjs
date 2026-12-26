@@ -69,6 +69,8 @@ async function open(opts = {}) {
   ck('每个角色都保留系统回退栈', stacks.every(s => /serif|monospace|Kaiti|Songti|system|ui-monospace/.test(s.font)));
 
   // canvas 实测：CJK 全宽字不具区分度，改测拉丁串；并验 document.fonts.check 真就绪
+  // 朱雀仿宋按 unicode-range 分片：先显式请求拉丁块，避免 canvas 测量时该块尚未激活
+  await p.evaluate(() => document.fonts.load('28px "Zhuque Fangsong"', 'Orbital 123'));
   const widths = await p.evaluate(() => {
     const g = document.createElement('canvas').getContext('2d');
     const measure = f => { g.font = `28px ${f}`; return g.measureText('Orbital 123').width; };

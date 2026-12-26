@@ -269,6 +269,69 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 不严格同帧**，这是"观察式特效"的固有取舍；战报文本去重匹配时，同帧完全重复的
 攻击行可能漏掉飘字，但特效本身不受影响。
 
+## 动效与交互全面提升（WAAPI 一次性动画 + 18 形态特效）
+
+> 用户口径「全面进一步提升动效交互与特效」。在字体装点轮与发箭特效轮之上，
+> 把**动效、交互、特效**三条线一起补齐，仍不改 `src/game/**` 与 `src/drop-in/**` 任何一行。
+
+### 动效：原生一次性动画，不写 CSS 规则
+
+`src/app/motion.ts` 用 **Web Animations API**（`Element.animate`）封装 14 个场景，
+动画由浏览器自行推进，`finished` 后回收 —— 不写 `<style>` / keyframes、不新增 rAF 循环：
+
+| 场景 | 落点 |
+|---|---|
+| `route` | 路由切换：内容区淡入 + 12px 上移 + 0.994 微缩，280ms |
+| `sheet-in/out` + `scrim-in/out` | 更多抽屉上滑进出、遮罩淡入淡出 |
+| `toast-in/out` | 提示上浮淡入 / 下沉淡出（两阶段，2600ms 生命周期） |
+| `dialog-in` | 结算弹窗弹入 |
+| `press` / `success` / `error` / `shake` | 按压、成功回弹、无效抖动 |
+| `board-kick` | 重击时棋盘 160ms 微震（节流 ≥420ms） |
+
+明暗切换的 body 背景/文字色用**内联 transition**，且只在真正切换明暗时启用，
+首屏直接落最终色，不出现半透明色块。顶栏、底部栏、按钮、面板、Chip 统一补
+Tailwind `transition-*` 原子类，选中态与按压态有了连续感。
+
+### 交互：拖放更跟手、键盘也能玩
+
+- **跟手拖影**：拖动时 fixed 层显示兵种字卡，跟随 client 坐标；`pointer-events:none` 不拦指针流。
+- **落点十字准星**：棋盘内水平/垂直虚线随 ghost 移动，合法/非法用 primary / outline 区分；
+  我方半区高亮边界与原有落点 ghost 保留。
+- **键盘可达**：手牌按钮带 `aria-label`，**Enter / Space 快速落子**（原来只有 pointerdown），
+  与拖放、轻点共用同一个 `deployAt` 出口，反馈与触感一致。
+- **无效落点**：toast + 棋盘抖动 + 短环 + 三段触感；成功落字有回弹 + 触感。
+- **战术 / 导航 / 开关**：按压、成功回弹、轻微触感；触感反馈单独开关
+  （`navigator.vibrate`，不支持时静默降级）。
+- **设置页「动效与反馈」面板**：界面动效开关、触感开关、三个「试一下」即时演示按钮，
+  减少动效开启时明确提示「已接管，全部自动全关」。
+
+### 特效：从 11 形态扩到 18 形态
+
+仍坚持**观察式只读抽头**，这轮新增对四类「状态跃迁」的观察，全部用同帧真实数据：
+
+| 新形态 | 触发依据（只读） |
+|---|---|
+| `burst` 击杀爆散 | `state.units` 已过滤 alive，上一帧单位快照消失 → 7 枚粒子放射 + 扩散环 |
+| `combo` 连斩横幅 | `metrics.combo` 跃升且 ≥3 → `连斩 ×N` pill（装饰字体「标题」角色） |
+| `shock` 暴击冲击波 | 同帧战报匹配「暴击」→ 双层环 + 十字放射线 |
+| `heal` 治疗柔光 | 单位 hp 回升（悬壶 / 疗阵 / 事件甘霖）→ 上浮环 + `+N` |
+| `siege` 攻城冲击 | 大本营 6 字 hp 下降 → 冲击环 + 真实掉血 `-N` |
+| `wave` 全场事件波 | `activeEvent` 出现 / 战报含「战术」→ 多环依次扩散 |
+| `spawn` 出场环 | 新单位上场（部署 / 增援 / 敌方波次）→ 小扩散环 |
+
+配合原有的发箭、法术弹、枪弹、炮弹、突刺、柔光、斩击、伤害飘字、技能短标签、
+落字/战术环，共 **18 种形态**；SVG 箭道轨迹线、数量封顶 110、`pointer-events:none`、
+颜色跟随 M3 令牌、暴击用 tertiary 等口径全部保留。
+
+**如实留口**：
+1. 引擎伤害瞬时结算、箭矢视觉延时，弹头抵达与扣血不严格同帧（观察式特效固有取舍）；
+2. 触感反馈依赖 `navigator.vibrate`，桌面 Chrome 与部分浏览器不支持，静默降级；
+3. 首屏挂载的路由动画发生在存档载入前，若存档开着「减少动效」，动画计数可能残留 1，
+   但载入后所有界面动效与战斗特效确实全关；
+4. 同帧完全重复的战报文本可能漏掉飘字；暴击冲击波、连斩横幅、治疗柔光因此另有
+   **真实战报兜底**（同帧确有「暴击」/「连斩 ×N！」/「战术「疗阵」发动」才生成，
+   兜底形态不带编造数值），特效本身不受影响。
+
 ## 验证（真 Chrome 153 + Playwright，无头）
 
 **综合验证 80/80 + 拓展逻辑单测 31/31 + 原纯逻辑 11/11 + 完整长局 3 条路径全部通过**：
@@ -285,6 +348,7 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 - 完整长局：**大捷**（奖励/碎片/成就/关卡推进 +1/存档写入）、**败北**（losses +1、关卡不变）、
   **下一关**（进入第 2 关、棋盘重置、结算层消失、5 条战术就位）三条路径均跑通，零 pageerror。
 
+`node docs/verify-motion-fx.mjs`（动效 / 交互 / 特效专项 67 项，18 形态全实测）·
 `node docs/verify-battle-fx.mjs`（战斗特效专项 36 项，10 种形态全实测）·
 `node docs/verify-decor-fonts.mjs`（字体装点专项 36 项，含 CDN 可用/全拦双路）·
 `node docs/verify-ui-round.mjs`（UI/主题/拖拽专项）·
@@ -313,6 +377,6 @@ src/
 ├── app/            App.tsx（主题+路由+AmbientBackdrop）/ ComponentAtlas.tsx / screens/*
 └── index.css       仅 @import "tailwindcss" + dark variant + @theme 字体映射
 public/wallpapers/  实验田 gh-pages 真源 3 张
-docs/               版本核验与全量核查报告 + 截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs / verify-battle-fx.mjs
+docs/               版本核验与全量核查报告 + 截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs / verify-battle-fx.mjs / verify-motion-fx.mjs
 scripts/            拓展逻辑层单测 logic-check.cjs
 ```

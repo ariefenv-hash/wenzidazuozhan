@@ -13,13 +13,20 @@
  *  · **无形状库背景拼贴、无常驻加载指示器、无 rAF 形变循环**（实验田禁令）。
  *  · 特效层 pointer-events-none，绝不拦拖放；数量封顶，减少动效 / 手动开关即全关。
  *  · 颜色全部来自 M3ThemeTokens，明暗与配色方案切换自动跟随。
+ *
+ * 第二轮「全面动效」扩展：除攻击形态外，再观察四类**状态跃迁**，
+ * 同样是只读抽头，不引入任何模拟：
+ *  单位消失 → 击杀爆散 burst；单位 hp 回升 → 治疗柔光 heal；
+ *  metrics.combo 跃升 ≥3 → 连斩横幅 combo；大本营三字 hp 下降 → 攻城冲击 siege；
+ *  activeEvent 出现 → 战场事件波 wave；暴击命中 → 冲击波 shock。
  */
 import { BattleState, Unit } from '../game/battle/types';
 import { SOLDIER_DATA } from '../game/soldiers';
 
 export type FxKind =
   | 'arrow' | 'bolt' | 'bullet' | 'shell' | 'thrust' | 'aura'
-  | 'slash' | 'dmg' | 'label' | 'deploy' | 'tactic';
+  | 'slash' | 'dmg' | 'label' | 'deploy' | 'tactic'
+  | 'burst' | 'combo' | 'shock' | 'heal' | 'siege' | 'wave' | 'spawn';
 
 export interface Fx {
   id: number;
@@ -31,14 +38,23 @@ export interface Fx {
   team: 'player' | 'enemy';
   crit?: boolean;
   text?: string;
+  /** 粒子数 / 半径 / 字号，按 kind 复用 */
   size?: number;
 }
+
+interface UnitSnap { x: number; y: number; team: 'player' | 'enemy'; hp: number }
 
 export interface FxTracker {
   fx: Fx[];
   /** 上一帧每个单位的攻击冷却与目标快照 */
   cooldown: Map<number, number>;
   target: Map<number, { x: number; y: number } | null>;
+  /** 上一帧单位快照（消失 / 回血检测） */
+  units: Map<number, UnitSnap>;
+  /** 大本营 6 字 hp 快照：前 3 我方，后 3 敌方 */
+  baseHp: number[];
+  combo: number;
+  event: string | null;
   /** 上一帧战报快照，用于把真实伤害数字挂到飘字上 */
   log: string[];
   nextId: number;
@@ -48,7 +64,8 @@ export const FX_LS_KEY = 'words-war-battle-fx-v1';
 export const MAX_FX = 110;
 
 export function createFxTracker(): FxTracker {
-  return { fx: [], cooldown: new Map(), target: new Map(), log: [], nextId: 1 };
+  return { fx: [], cooldown: new Map(), target: new Map(), units: new Map(),
+    baseHp: [], combo: 0, event: null, log: [], nextId: 1 };
 }
 
 export function readFxEnabled(): boolean {
@@ -90,6 +107,13 @@ function lifeFor(kind: FxKind, d: number): number {
     case 'label': return 720;
     case 'deploy': return 460;
     case 'tactic': return 560;
+    case 'burst': return 520;
+    case 'combo': return 1100;
+    case 'shock': return 420;
+    case 'heal': return 620;
+    case 'siege': return 560;
+    case 'wave': return 760;
+    case 'spawn': return 380;
     default: return 400;
   }
 }
@@ -115,22 +139,47 @@ function matchLog(newLines: string[], u: Unit) {
   return { dmg, crit, skill };
 }
 
+/** 大本营 6 字 hp 快照：顺序与我方/敌方三字在棋盘上的 x 一致 */
+function baseSnapshot(s: BattleState): number[] {
+  return [
+    ...s.playerBase.chars.map(c => c.hp),
+    ...s.enemyBase.chars.map(c => c.hp),
+  ];
+}
+
 /**
- * 每帧调用一次（在 stepBattle 之后）：抽头攻击事件、推进并清理特效。
+ * 每帧调用一次（在 stepBattle 之后）：抽头攻击与状态跃迁事件、推进并清理特效。
  * enabled=false 时只清空追踪器，不产生任何特效。
  */
 export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enabled: boolean) {
   if (!enabled) {
     t.fx.length = 0;
-    t.cooldown.clear(); t.target.clear(); t.log = [...s.log];
+    t.cooldown.clear(); t.target.clear(); t.units.clear();
+    t.baseHp = baseSnapshot(s); t.combo = s.metrics.combo; t.event = s.activeEvent?.name ?? null;
+    t.log = [...s.log];
     return;
   }
   const newLines = s.log.filter(l => !t.log.includes(l));
+  const hasLog = (kw: string) => newLines.some(l => l.includes(kw));
 
+  // ── 1. 逐单位：攻击抽头 + 新单位出场 + 回血 ──
   for (const u of s.units) {
     if (!u.alive) continue;
     const prevCd = t.cooldown.get(u.id) ?? 0;
+    const prev = t.units.get(u.id);
     const tgt = targetSnapshot(u, s);
+
+    // 新单位上场（含自动部署 / 增援战术）：出场环，与手动落子的 deploy 光环区分
+    if (!prev) {
+      pushFx(t, { kind: 'spawn', x0: u.x, y0: u.y, x1: u.x, y1: u.y,
+        born: now, life: lifeFor('spawn', 0), team: u.team });
+    }
+    // 回血（悬壶技能 / 疗阵战术）：柔光上浮
+    if (prev && u.hp > prev.hp + 0.5) {
+      pushFx(t, { kind: 'heal', x0: u.x, y0: u.y, x1: u.x, y1: u.y,
+        born: now, life: lifeFor('heal', 0), team: u.team, text: `+${Math.round(u.hp - prev.hp)}` });
+    }
+
     if (prevCd <= 0 && u.attackCooldown > 0 && tgt) {
       const kind = fxKindFor(u);
       const d = Math.hypot(tgt.x - u.x, tgt.y - u.y);
@@ -140,7 +189,6 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
         kind, x0: u.x, y0: u.y, x1: tgt.x, y1: tgt.y,
         born, life: lifeFor(kind, d), team: u.team, crit: !!log?.crit,
       });
-      // 命中环由飞行特效自己在尾段绘制；斩击类直接画在目标点
       if (log?.dmg) {
         pushFx(t, {
           kind: 'dmg', x0: tgt.x, y0: tgt.y, x1: tgt.x, y1: tgt.y,
@@ -148,6 +196,14 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
           life: lifeFor('dmg', d), team: u.team, crit: log.crit,
           text: `-${log.dmg}`, size: log.crit ? 18 : 14,
         });
+      }
+      // 暴击冲击波：优先取该单位匹配的战报行；同帧完全重复的战报文本会
+      // 被 t.log 去重吞掉，此时用「本帧新增战报确有暴击」这一真实事实兜底，
+      // 仍不编造暴击、不改伤害，只是让真实暴击事件不漏掉视觉反馈。
+      const crit = !!log?.crit || (log === null && hasLog('暴击'));
+      if (crit) {
+        pushFx(t, { kind: 'shock', x0: tgt.x, y0: tgt.y, x1: tgt.x, y1: tgt.y,
+          born: born + 100, life: lifeFor('shock', d), team: u.team, crit: true });
       }
       if (log?.crit || log?.skill) {
         pushFx(t, {
@@ -159,12 +215,71 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
     }
     t.cooldown.set(u.id, u.attackCooldown);
     t.target.set(u.id, tgt);
+    t.units.set(u.id, { x: u.x, y: u.y, team: u.team, hp: u.hp });
   }
-  // 清理已死单位的快照，避免 Map 无限增长
-  if (t.cooldown.size > s.units.length * 2 + 16) {
-    const alive = new Set(s.units.map(u => u.id));
-    for (const id of [...t.cooldown.keys()]) if (!alive.has(id)) { t.cooldown.delete(id); t.target.delete(id); }
+
+  // ── 2. 单位消失 → 击杀爆散（state.units 已过滤 alive，消失即阵亡） ──
+  const aliveIds = new Set(s.units.map(u => u.id));
+  for (const [id, snap] of t.units) {
+    if (!aliveIds.has(id)) {
+      pushFx(t, { kind: 'burst', x0: snap.x, y0: snap.y, x1: snap.x, y1: snap.y,
+        born: now, life: lifeFor('burst', 0), team: snap.team, size: 7 });
+      t.cooldown.delete(id); t.target.delete(id); t.units.delete(id);
+    }
   }
+
+  // ── 3. 连斩横幅：metrics.combo 跃升为主，战报「连斩 ×N！」为兜底
+  //    （同帧去重可能让 combo 跃升与日志错帧，两路都是只读真实数据）
+  const comboLine = newLines.find(l => /^连斩 ×\d+！/.test(l));
+  const comboN = comboLine ? Number((comboLine.match(/×(\d+)/) || [0, 0])[1])
+    : s.metrics.combo > t.combo && s.metrics.combo >= 3 ? s.metrics.combo : 0;
+  if (comboN >= 3) {
+    pushFx(t, { kind: 'combo', x0: 0.5, y0: 0.34, x1: 0.5, y1: 0.34,
+      born: now, life: lifeFor('combo', 0), team: 'player',
+      text: `连斩 ×${comboN}`, size: 16 });
+  }
+  t.combo = s.metrics.combo;
+
+  // ── 4. 大本营三字受击 → 攻城冲击（含真实掉血数字） ──
+  const bh = baseSnapshot(s);
+  for (let i = 0; i < bh.length; i++) {
+    const before = t.baseHp[i];
+    if (before === undefined) continue;
+    const delta = before - bh[i];
+    if (delta > 0.5) {
+      const enemySide = i >= 3;
+      const idx = i % 3;
+      const x = 0.3 + idx * 0.2;
+      const y = enemySide ? 0.05 : 0.95;
+      pushFx(t, { kind: 'siege', x0: x, y0: y, x1: x, y1: y,
+        born: now, life: lifeFor('siege', 0), team: enemySide ? 'enemy' : 'player',
+        text: `-${Math.round(delta)}`, size: 14 });
+    }
+  }
+  t.baseHp = bh;
+
+  // ── 4.5 治疗柔光兜底：战报确有「疗阵」发动且场上有我方单位时，
+  //    在真实回血对象上补一枚柔光环（不带具体数值，避免编造治疗量）
+  if (hasLog('战术「疗阵」发动')) {
+    const allies = s.units.filter(u => u.alive && u.team === 'player');
+    for (const u of allies.slice(0, 3)) {
+      pushFx(t, { kind: 'heal', x0: u.x, y0: u.y, x1: u.x, y1: u.y,
+        born: now, life: lifeFor('heal', 0), team: u.team });
+    }
+  }
+
+  // ── 5. 战场事件出现 / 战术施放 → 全场扩散波 ──
+  const evt = s.activeEvent?.name ?? null;
+  if (evt && evt !== t.event) {
+    pushFx(t, { kind: 'wave', x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5,
+      born: now, life: lifeFor('wave', 0), team: 'player', size: 3 });
+  }
+  t.event = evt;
+  if (hasLog('战术') || hasLog('雷击') || hasLog('疗阵') || hasLog('凝墨') || hasLog('疾书') || hasLog('增援')) {
+    pushFx(t, { kind: 'wave', x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5,
+      born: now, life: lifeFor('wave', 0), team: 'player', size: 2 });
+  }
+
   t.log = [...s.log];
   t.fx = t.fx.filter(f => now < f.born + f.life);
 }
@@ -175,6 +290,10 @@ export function spawnDeployFx(t: FxTracker, x: number, y: number, now: number) {
 }
 export function spawnTacticFx(t: FxTracker, now: number) {
   pushFx(t, { kind: 'tactic', x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5, born: now, life: lifeFor('tactic', 0), team: 'player' });
+}
+/** 无效落点：渲染层抖一下棋盘（由调用方 playScene('shake')，此处只记一枚短环） */
+export function spawnRejectFx(t: FxTracker, x: number, y: number, now: number) {
+  pushFx(t, { kind: 'tactic', x0: x, y0: y, x1: x, y1: y, born: now, life: 260, team: 'enemy' });
 }
 
 /** 0..1 进度；未出生返回 -1 */

@@ -22,10 +22,11 @@ import { BATTLE_FORMATIONS, SCROLLS, AFFIXES, BOUNTY_POOL, bountyProgress, EXPAN
 import { bountyStats } from '../../game/state';
 import { AffixChips } from './ExpansionScreens';
 import { DECOR_MIXES } from '../decorFonts';
+import { playScene } from '../motion';
 
 // ── 共享壳（仅组合 Tailwind 原子类 + theme tokens，不定义任何 CSS 规则）──
 export function Panel({ theme, children, className = '' }: { theme: M3ThemeTokens; children: React.ReactNode; className?: string }) {
-  return <div className={`rounded-3xl border p-5 ${className}`}
+  return <div className={`rounded-3xl border p-5 transition-colors duration-300 ${className}`}
     style={{ backgroundColor: theme.surfaceContainerLow, borderColor: theme.outlineVariant }}>{children}</div>;
 }
 export function Title({ theme, children, sub, fontFamily, subFontFamily }:
@@ -41,7 +42,7 @@ export function RButton({ theme, children, onClick, filled = false, disabled = f
   { theme: M3ThemeTokens; children: React.ReactNode; onClick: () => void; filled?: boolean; disabled?: boolean; className?: string }) {
   return <AospRippleSurface className="rounded-full" color={hexToRgbaWave(theme.primary, theme.isDark ? 0.28 : 0.24)}>
     <button type="button" onClick={onClick} disabled={disabled}
-      className={`rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-40 ${className}`}
+      className={`rounded-full px-4 py-2 text-sm font-semibold transition-transform duration-150 active:scale-95 disabled:opacity-40 ${className}`}
       style={{ backgroundColor: filled ? theme.primary : theme.secondaryContainer,
         color: filled ? theme.onPrimary : theme.onSecondaryContainer }}>
       {children}
@@ -498,18 +499,59 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           <div>
             <div className="text-lg font-bold" style={{ fontFamily: ctx.decor.font('display') }}>战斗特效</div>
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
-              发箭 / 法术弹 / 炮弹 / 斩击 / 伤害飘字 / 落字与战术光环
+              发箭 / 法术弹 / 炮弹 / 斩击 / 击杀爆散 / 连斩横幅 / 冲击波 / 攻城与事件波
             </div>
           </div>
           <AospExpressiveSwitch checked={ctx.fxEnabled && !snap.settings.reduceMotion}
             onChange={v => ctx.setFxEnabled(v)} ariaLabel="战斗特效开关" showIcons {...sp} />
         </div>
         <p className="text-sm" style={{ color: theme.onSurfaceVariant }}>
-          特效只把引擎里已经结算的攻击画出来，不改伤害与时序；箭矢按弓、法杖、枪、重炮等兵种分流，
-          命中环与飘字取自同帧真实战报，暴击与技能另有短标签。颜色跟随当前明暗与配色方案，
-          特效层不拦拖拽。开启「减少动效」时自动全关。
+          特效只把引擎里已经结算的攻击与状态跃迁画出来，不改伤害与时序；箭矢按弓、法杖、枪、重炮等兵种分流，
+          命中环与飘字取自同帧真实战报，击杀、连斩、回血、大本营受击与战场事件各有专属形态。
+          颜色跟随当前明暗与配色方案，特效层不拦拖拽。开启「减少动效」时自动全关。
         </p>
         <RButton theme={theme} onClick={() => ctx.go('battle')}>进入战场看效果</RButton>
+      </Panel>
+
+      {/* 动效与反馈：界面动效 / 触感 / 即时演示，统一受「减少动效」接管 */}
+      <Panel theme={theme} className="space-y-3">
+        <div className="text-lg font-bold" style={{ fontFamily: ctx.decor.font('display') }}>动效与反馈</div>
+        <p className="text-sm" style={{ color: theme.onSurfaceVariant }}>
+          路由入场、抽屉与提示进出、按压与落字回弹、暴击微震都由一次性动画承载；
+          不写 CSS 规则、不新增循环。触感反馈仅在浏览器支持且你打开时生效。
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {([
+            ['界面动效开关', '界面动效', '路由 / 抽屉 / 提示 / 按压反馈', ctx.motion.enabled, ctx.motion.setEnabled],
+            ['触感反馈开关', '触感反馈', '落子 / 战术 / 导航时轻微震动', ctx.motion.hapticOn, ctx.motion.setHapticOn],
+          ] as const).map(([aria, label, desc, checked, set]) => <div key={aria}
+            className="flex items-center justify-between gap-3 rounded-2xl p-3"
+            style={{ backgroundColor: theme.surfaceContainer }}>
+            <div><div className="text-sm font-semibold">{label}</div>
+              <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>{desc}</div></div>
+            <AospExpressiveSwitch checked={checked} onChange={set}
+              ariaLabel={aria} showIcons {...sp} />
+          </div>)}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {([['press', '按压'], ['success', '成功回弹'], ['shake', '无效抖动']] as const)
+            .map(([scene, label]) => <AospRippleSurface key={scene} className="rounded-full" color={ctx.rippleColor}>
+              <button type="button" data-motion-demo={scene}
+                onClick={e => playScene(e.currentTarget, scene, ctx.motion.active)}
+                className="min-h-10 rounded-full border px-3 text-xs font-semibold transition-transform duration-150 active:scale-95"
+                style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer,
+                  color: theme.onSurface }}>
+                试一下 · {label}
+              </button>
+            </AospRippleSurface>)}
+          <span className="self-center text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+            点按后按钮自身播放对应动效
+          </span>
+        </div>
+        {snap.settings.reduceMotion && <div className="rounded-2xl p-3 text-xs"
+          style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}>
+          「减少动效」已开启：界面动效、战斗特效与微震自动全关，触感亦不触发。
+        </div>}
       </Panel>
 
       {/* 字体装点：文字游戏专属，3 套混搭 + 关闭；未就绪字体自动回退系统栈 */}
