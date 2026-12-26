@@ -1,0 +1,5 @@
+# 本地安装/构建缓存，不入库（仓内 dist/ 是随包静态产物，需入库）
+node_modules/
+package-lock.json
+tsconfig.tsbuildinfo
+*.log

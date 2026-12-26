@@ -4,6 +4,7 @@
  * 依赖：先 `npm run build` 并起静态服务，例如 `python3 -m http.server -d dist 8941`。
  */
 import { chromium } from '/opt/yb/runtimes/node/24/lib/node_modules/playwright/index.mjs';
+import { fileURLToPath } from 'node:url';
 
 const URL = process.argv[2] || 'http://127.0.0.1:8941/';
 const b = await chromium.launch({
@@ -58,11 +59,11 @@ const baseSave = (over = {}) => ({
   ck('顶栏导航 >=10', await p.locator('header nav button').count() >= 10, await p.locator('header nav button').count());
   ck('主菜单出征按钮', await p.getByRole('button', { name: /出征 第/ }).count() >= 1);
   const before = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
-  await p.locator('header [aria-label="切换明暗主题"]').first().click().catch(() => {});
+  await p.locator('header [aria-label^="明亮暗色开关"]').first().click().catch(() => {});
   await p.waitForTimeout(400);
   const after = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
   ck('明暗切换改变主题主色', before !== after, `${before} -> ${after}`);
-  await p.locator('header [aria-label="切换明暗主题"]').first().click().catch(() => {});
+  await p.locator('header [aria-label^="明亮暗色开关"]').first().click().catch(() => {});
   await p.getByRole('button', { name: '取色' }).first().click(); await p.waitForTimeout(600);
   ck('取色页 AmbientBackdrop 面板', await p.locator('#ambient').count() === 1);
   ck('10 套色彩方案', await p.locator('#ambient button').count() >= 10, await p.locator('#ambient button').count());
@@ -70,7 +71,7 @@ const baseSave = (over = {}) => ({
   const fi = p.locator('#ambient input[type=file]');
   ck('存在上传图片输入', await fi.count() === 1);
   if (await fi.count() === 1) {
-    await fi.setInputFiles('/data/workspace/words-war/public/wallpapers/wallpaper_indigo_prism_1795891822833.jpg');
+    await fi.setInputFiles(fileURLToPath(new globalThis.URL('../public/wallpapers/wallpaper_indigo_prism_1795891822833.jpg', import.meta.url)));
     await p.waitForTimeout(2500);
     const cand = await p.locator('#ambient').innerText();
     ck('上传后出现种子候选/聚类提示', /候选|种子|Wsmeans|提取|色/.test(cand), cand.slice(0, 100));
@@ -169,7 +170,9 @@ const baseSave = (over = {}) => ({
   ck('墨池页展示产出与成就', txt.includes('招募产出') && txt.includes('词缀阅历'));
   await p.getByRole('button', { name: /单次招募/ }).click(); await p.waitForTimeout(500);
   st = await p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), KEY);
-  ck('招募扣钻并计数', st.recruits === 1 && st.resources.diamond === 900 - 30, `${st.recruits}/${st.resources.diamond}`);
+  // 6% 权重的「墨池大吉」会返还一次招募成本 30 钻，净扣 0；断言按真实规则放行两种合法值
+  ck('招募扣钻并计数', st.recruits === 1 && (st.resources.diamond === 900 - 30 || st.resources.diamond === 900),
+    `${st.recruits}/${st.resources.diamond}（大吉返还 30 钻时净扣 0）`);
   await p.getByRole('button', { name: /十连/ }).click(); await p.waitForTimeout(600);
   st = await p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), KEY);
   ck('十连招募计数 +10', st.recruits === 11, st.recruits);

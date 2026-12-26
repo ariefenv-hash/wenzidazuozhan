@@ -25,6 +25,10 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const [, setFrame] = useState(0);
   const [dragId, setDragId] = useState<number | null>(null);
   const [ghost, setGhost] = useState<{ x: number; y: number } | null>(null);
+  // 拖拽期间的最新状态放 ref：window 级监听只装一次，不吃 React 闭包陈旧值
+  const dragRef = useRef<{ id: number; startX: number; startY: number; moved: boolean } | null>(null);
+  const [dragPos, setDragPos] = useState<{ x: number; y: number } | null>(null);
+  const [dropValid, setDropValid] = useState(false);
   const [resultShown, setResultShown] = useState(false);
   const rafRef = useRef<number | null>(null);
 
@@ -52,21 +56,72 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
     if (st?.gameOver && !resultShown) { setResultShown(true); saveGame(); }
   });
 
-  if (!st) return <div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在列阵…</div>;
+  /** 触点 → 棋盘归一化坐标；越界仍返回值，由调用方决定是取消还是落子 */
+  const normFromClient = (clientX: number, clientY: number) => {
+    const r = boardRef.current?.getBoundingClientRect();
+    if (!r || r.width === 0 || r.height === 0) return null;
+    return { x: (clientX - r.left) / r.width, y: (clientY - r.top) / r.height };
+  };
 
-  const onBoardPointer = (e: React.PointerEvent) => {
-    if (dragId === null || !boardRef.current) return;
-    const r = boardRef.current.getBoundingClientRect();
-    setGhost({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height });
+  const beginDrag = (id: number, e: React.PointerEvent<HTMLButtonElement>) => {
+    // 移动端：卡片自身 touchAction=none，避免纵向滚动把指针流抢走；
+    // 不再 setPointerCapture 到卡片（旧实现把后续 move/up 全吞在卡片上，
+    // board 的处理器永远收不到，拖放实际不生效）。
+    dragRef.current = { id, startX: e.clientX, startY: e.clientY, moved: false };
+    setDragId(id);
+    setDragPos({ x: 0.5, y: 0.78 });
+    setGhost({ x: 0.5, y: 0.78 });
+    setDropValid(true);
   };
-  const onBoardUp = (e: React.PointerEvent) => {
-    if (dragId === null || !boardRef.current) return;
-    const r = boardRef.current.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width;
-    const y = (e.clientY - r.top) / r.height;
-    if (!deployById(st, dragId, x, y)) ctx.toast('蓝量不足，或只能在我方半区（下方）部署');
-    setDragId(null); setGhost(null);
+
+  const endDrag = () => {
+    dragRef.current = null;
+    setDragId(null);
+    setGhost(null);
+    setDragPos(null);
+    setDropValid(false);
   };
+
+  useEffect(() => {
+    if (dragId === null) return;
+    const onMove = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      if (Math.hypot(e.clientX - d.startX, e.clientY - d.startY) > 8) d.moved = true;
+      const n = normFromClient(e.clientX, e.clientY);
+      if (!n) return;
+      const inside = n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1;
+      setDragPos(n);
+      setGhost(inside ? n : null);
+      const s = SOLDIER_DATA.find(v => v.id === d.id);
+      setDropValid(inside && n.y >= 0.5 && !!s && (ref.current?.mana ?? 0) >= s.manaCost);
+    };
+    const onUp = (e: PointerEvent) => {
+      const d = dragRef.current;
+      if (!d) return;
+      const n = normFromClient(e.clientX, e.clientY);
+      const state = ref.current;
+      // 轻点也落子：移动端不必精准拖到半区，落在默认我方半区中心即可
+      const target = !d.moved ? { x: 0.5, y: 0.78 }
+        : n && n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1 ? n : null;
+      if (state && target && !deployById(state, d.id, target.x, target.y)) {
+        ctx.toast('蓝量不足，或只能在我方半区（下方）部署');
+      }
+      endDrag();
+    };
+    const onCancel = () => endDrag();
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, [dragId]);
+
+
+  if (!st) return <div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在列阵…</div>;
 
   const baseHp = st.playerBase.chars.reduce((n, c) => n + Math.max(0, c.hp), 0);
   const baseMax = st.playerBase.chars.reduce((n, c) => n + c.maxHp, 0);
@@ -74,17 +129,17 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const enemyMax = st.enemyBase.chars.reduce((n, c) => n + c.maxHp, 0);
 
   return <div className="space-y-5">
-    <Title theme={theme} sub={{
+    <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={{
       campaign: `第 ${st.level} 关 · ${isBoss(st.level) ? '首领战' : '常规战'}`,
       trial: `无尽试炼 · 第 ${st.wave} 波`, arena: '镜中对决', ascend: '飞升挑战',
     }[st.mode]}>战场</Title>
 
     <div className="grid gap-4 lg:grid-cols-12">
       {/* 战场 */}
-      <div className="lg:col-span-8 space-y-3">
+      <div className="min-w-0 lg:col-span-8 space-y-3">
         <Panel theme={theme} className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
-            style={{ color: theme.onSurfaceVariant }}>
+            style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('numeric') }}>
             <span>蓝 {Math.floor(st.mana)}/{st.maxMana}</span>
             <span>场上 {st.units.length} 字</span>
             <span>波次 {st.wave}</span>
@@ -101,14 +156,23 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: theme.surfaceContainerHighest }}>
             <div className="h-full rounded-full" style={{ width: `${(st.mana / st.maxMana) * 100}%`, backgroundColor: theme.primary }} />
           </div>
+          {/* 棋盘按视口高度封顶：旧版 3:4 + 满宽在窄屏可高达 1000px+，
+              手牌被推到屏外，拖放根本无法一屏完成。固定高度 + aspect-ratio
+              反推宽度，归一化坐标口径不变，桌面/紧凑窗口都同屏可拖。 */}
+          <div className="flex justify-center">
           <div
             ref={boardRef}
-            className="relative w-full overflow-hidden rounded-2xl border"
-            style={{ aspectRatio: '3 / 4', backgroundColor: theme.surfaceContainerHighest, borderColor: theme.outlineVariant, touchAction: 'none' }}
-            onPointerMove={onBoardPointer} onPointerUp={onBoardUp} onPointerCancel={() => { setDragId(null); setGhost(null); }}>
+            className="relative overflow-hidden rounded-2xl border"
+            style={{ height: 'min(56vh, 560px)', aspectRatio: '3 / 4', maxWidth: '100%',
+              backgroundColor: theme.surfaceContainerHighest, borderColor: theme.outlineVariant, touchAction: 'none' }}
+            >
             {/* 中线 / 半区提示：只用 Tailwind 边框类，不定义 CSS 规则 */}
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed" style={{ borderColor: theme.outlineVariant }} />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2" style={{ backgroundColor: theme.surfaceContainer + '55' }} />
+            {/* 拖拽中：我方半区高亮，落点合法性即时反馈 */}
+            {dragId !== null && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/2 border-t-2 border-dashed"
+              style={{ borderColor: dropValid ? theme.primary : theme.outlineVariant,
+                backgroundColor: dropValid ? theme.primaryContainer + '55' : 'transparent' }} />}
             {/* 墙 */}
             {[...st.playerWalls, ...st.enemyWalls].filter(w => w.alive).map((w, i) => (
               <div key={'w' + i} className="pointer-events-none absolute h-2 w-2 rounded-sm"
@@ -119,6 +183,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             {st.enemyBase.chars.map((c, i) => (
               <div key={'eb' + i} className="pointer-events-none absolute flex h-9 w-9 items-center justify-center rounded-full text-lg font-black"
                 style={{ left: `${(0.3 + i * 0.2) * 100}%`, top: '5%', transform: 'translate(-50%,-50%)',
+                  fontFamily: ctx.decor.font('glyph'),
                   backgroundColor: c.alive ? theme.secondaryContainer : theme.surfaceContainer,
                   color: c.alive ? theme.onSecondaryContainer : theme.onSurfaceVariant,
                   border: `1px solid ${theme.outlineVariant}` }}>{c.char}</div>
@@ -126,6 +191,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             {st.playerBase.chars.map((c, i) => (
               <div key={'pb' + i} className="pointer-events-none absolute flex h-9 w-9 items-center justify-center rounded-full text-lg font-black"
                 style={{ left: `${(0.3 + i * 0.2) * 100}%`, top: '95%', transform: 'translate(-50%,-50%)',
+                  fontFamily: ctx.decor.font('glyph'),
                   backgroundColor: c.alive ? theme.primaryContainer : theme.surfaceContainer,
                   color: c.alive ? theme.onPrimaryContainer : theme.onSurfaceVariant,
                   border: `1px solid ${theme.outlineVariant}` }}>{c.char}</div>
@@ -134,6 +200,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             {st.units.filter(u => u.alive).map(u => (
               <div key={u.id} className="pointer-events-none absolute flex h-8 w-8 items-center justify-center rounded-full text-sm font-black"
                 style={{ left: `${u.x * 100}%`, top: `${u.y * 100}%`, transform: 'translate(-50%,-50%)',
+                  fontFamily: ctx.decor.font('glyph'),
                   backgroundColor: !reduceMotion && u.flashMs > 0 ? theme.tertiaryContainer
                     : u.team === 'player' ? theme.primary : theme.secondary,
                   color: !reduceMotion && u.flashMs > 0 ? theme.onTertiaryContainer
@@ -146,11 +213,16 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                     backgroundColor: u.team === 'player' ? theme.primary : theme.secondary }} />
               </div>
             ))}
-            {ghost && dragId !== null && (
-              <div className={`pointer-events-none absolute h-8 w-8 rounded-full border-2 ${reduceMotion ? '' : 'border-dashed'}`}
+            {ghost && dragPos && dragId !== null && (
+              <div className={`pointer-events-none absolute flex h-10 w-10 items-center justify-center rounded-full border-2 text-lg font-black ${reduceMotion ? '' : 'border-dashed'}`}
                 style={{ left: `${ghost.x * 100}%`, top: `${ghost.y * 100}%`, transform: 'translate(-50%,-50%)',
-                  borderColor: theme.primary }} />
+                  fontFamily: ctx.decor.font('glyph'), borderColor: dropValid ? theme.primary : theme.outline,
+                  backgroundColor: dropValid ? theme.primaryContainer : theme.surfaceContainerHigh,
+                  color: dropValid ? theme.onPrimaryContainer : theme.onSurfaceVariant }}>
+                {SOLDIER_DATA.find(v => v.id === dragId)?.name}
+              </div>
             )}
+          </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>我方三字 {Math.round(baseHp)}/{baseMax}</div>
@@ -163,20 +235,24 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
 
         {/* 手牌 */}
         <Panel theme={theme}>
-          <div className="mb-2 text-sm font-bold">手牌 · 拖到我方半区落子</div>
-          <div className="flex flex-wrap gap-2">
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-sm font-bold">手牌 · 拖到我方半区落子</span>
+            <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>轻点可快速落子</span>
+          </div>
+          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {st.hand.map(id => {
               const s = SOLDIER_DATA.find(v => v.id === id);
               if (!s) return null;
               const affordable = st.mana >= s.manaCost;
-              return <AospRippleSurface key={id} className="rounded-2xl">
+              return <AospRippleSurface color={ctx.rippleColor} key={id} className="shrink-0 rounded-2xl">
                 <button type="button" disabled={!affordable}
-                  onPointerDown={e => { setDragId(id); setGhost(null); (e.target as HTMLElement).setPointerCapture?.(e.pointerId); }}
-                  onPointerUp={() => { setDragId(null); setGhost(null); }}
-                  className="flex h-16 w-16 flex-col items-center justify-center rounded-2xl border disabled:opacity-40"
+                  onPointerDown={e => beginDrag(id, e)}
+                  onContextMenu={e => e.preventDefault()}
+                  className="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-2xl border transition-transform duration-150 active:scale-95 disabled:opacity-40"
                   style={{ backgroundColor: dragId === id ? theme.primaryContainer : theme.surfaceContainer,
-                    borderColor: dragId === id ? theme.primary : theme.outlineVariant, color: theme.onSurface }}>
-                  <span className="text-2xl font-black">{s.name}</span>
+                    borderColor: dragId === id ? theme.primary : theme.outlineVariant, color: theme.onSurface,
+                    touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
+                  <span className="text-2xl font-black" style={{ fontFamily: ctx.decor.font('glyph') }}>{s.name}</span>
                   <span className="text-[10px] font-mono" style={{ color: theme.onSurfaceVariant }}>{s.manaCost} 蓝</span>
                 </button>
               </AospRippleSurface>;
@@ -186,11 +262,11 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
       </div>
 
       {/* 战术 / 日志 */}
-      <div className="lg:col-span-4 space-y-4">
+      <div className="min-w-0 lg:col-span-4 space-y-4">
         <Panel theme={theme} className="space-y-2">
           <div className="text-sm font-bold">战术指令</div>
           <div className="grid grid-cols-2 gap-2">
-            {TACTICS.map(t => <AospRippleSurface key={t.id} className="rounded-2xl">
+            {TACTICS.map(t => <AospRippleSurface color={ctx.rippleColor} key={t.id} className="rounded-2xl">
               <button type="button" onClick={() => { if (!applyTactic(st, t.id)) ctx.toast('蓝量不足'); }}
                 className="w-full rounded-2xl border p-2 text-left"
                 style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
@@ -208,7 +284,8 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
         </Panel>
         <Panel theme={theme}>
           <div className="mb-2 text-sm font-bold">战报</div>
-          <div className="max-h-64 space-y-1 overflow-y-auto text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>
+          <div className="max-h-64 space-y-1 overflow-y-auto text-xs font-mono"
+            style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('mono') }}>
             {st.log.map((l, i) => <div key={i}>· {l}</div>)}
           </div>
         </Panel>
@@ -220,7 +297,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
     {st.gameOver && resultShown && (
       <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.32)' }}>
         <div className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-3xl p-6" style={{ backgroundColor: theme.surfaceContainerHigh, color: theme.onSurface }}>
-          <div className="text-3xl font-black" style={{ color: theme.primary }}>{lastReward?.title ?? (st.winner === 'player' ? '大捷' : '败北')}</div>
+          <div className="text-3xl font-black" style={{ color: theme.primary, fontFamily: ctx.decor.font('display') }}>{lastReward?.title ?? (st.winner === 'player' ? '大捷' : '败北')}</div>
           <div className="mt-1 text-sm" style={{ color: theme.onSurfaceVariant }}>{lastReward?.subtitle}</div>
           {!!lastReward?.affixes.length && <div className="mt-2 flex flex-wrap gap-1.5">
             {lastReward.affixes.map(id => <span key={id} className="rounded-full border px-2 py-0.5 text-[11px]"

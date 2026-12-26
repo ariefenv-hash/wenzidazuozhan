@@ -9,7 +9,7 @@ import { AospRippleSurface } from '../../drop-in/components/AospRippleSurface';
 import { AospExpressiveSlider } from '../../drop-in/components/AospExpressiveSlider';
 import { AospExpressiveSwitch } from '../../drop-in/components/AospExpressiveSwitch';
 import { MdcCheckboxAvd } from '../../drop-in/components/MdcCheckboxAvd';
-import { M3ThemeTokens } from '../../drop-in/aosp/dynamicColor';
+import { M3ThemeTokens, hexToRgbaWave } from '../../drop-in/aosp/dynamicColor';
 import { useSyncExternalStore } from 'react';
 import { subscribe, getSnapshot, game, activeFormations, notify } from '../../game/state';
 import { SOLDIER_DATA } from '../../game/soldiers';
@@ -21,21 +21,25 @@ import { achievementContext } from '../../game/battle/engine';
 import { BATTLE_FORMATIONS, SCROLLS, AFFIXES, BOUNTY_POOL, bountyProgress, EXPANSION_ACHIEVEMENTS, affixesForLevel, slotBonus } from '../../game/expansion';
 import { bountyStats } from '../../game/state';
 import { AffixChips } from './ExpansionScreens';
+import { DECOR_MIXES } from '../decorFonts';
 
 // ── 共享壳（仅组合 Tailwind 原子类 + theme tokens，不定义任何 CSS 规则）──
 export function Panel({ theme, children, className = '' }: { theme: M3ThemeTokens; children: React.ReactNode; className?: string }) {
   return <div className={`rounded-3xl border p-5 ${className}`}
     style={{ backgroundColor: theme.surfaceContainerLow, borderColor: theme.outlineVariant }}>{children}</div>;
 }
-export function Title({ theme, children, sub }: { theme: M3ThemeTokens; children: React.ReactNode; sub?: string }) {
+export function Title({ theme, children, sub, fontFamily, subFontFamily }:
+  { theme: M3ThemeTokens; children: React.ReactNode; sub?: string;
+    fontFamily?: string; subFontFamily?: string }) {
   return <div className="mb-5">
-    <h2 className="text-2xl font-bold tracking-tight" style={{ color: theme.onSurface }}>{children}</h2>
-    {sub && <p className="mt-1 text-sm" style={{ color: theme.onSurfaceVariant }}>{sub}</p>}
+    <h2 className="text-2xl font-bold tracking-tight"
+      style={{ color: theme.onSurface, fontFamily }}>{children}</h2>
+    {sub && <p className="mt-1 text-sm" style={{ color: theme.onSurfaceVariant, fontFamily: subFontFamily }}>{sub}</p>}
   </div>;
 }
 export function RButton({ theme, children, onClick, filled = false, disabled = false, className = '' }:
   { theme: M3ThemeTokens; children: React.ReactNode; onClick: () => void; filled?: boolean; disabled?: boolean; className?: string }) {
-  return <AospRippleSurface className="rounded-full">
+  return <AospRippleSurface className="rounded-full" color={hexToRgbaWave(theme.primary, theme.isDark ? 0.28 : 0.24)}>
     <button type="button" onClick={onClick} disabled={disabled}
       className={`rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-40 ${className}`}
       style={{ backgroundColor: filled ? theme.primary : theme.secondaryContainer,
@@ -75,12 +79,13 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
     const ch = chapterOf(lvl);
     const progress = Math.min(1, ((lvl - ch.from) / (ch.to - ch.from + 1)));
     return <div className="space-y-6">
-      <Title theme={theme} sub={`${ch.title} · ${ch.subtitle}`}>出征 · {levelTitle(lvl)}</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`${ch.title} · ${ch.subtitle}`}>出征 · {levelTitle(lvl)}</Title>
       <p className="text-sm italic" style={{ color: theme.onSurfaceVariant }}>{ch.flavor}</p>
       <div className="grid gap-5 lg:grid-cols-12">
-        <Panel theme={theme} className="lg:col-span-7 space-y-5">
+        <Panel theme={theme} className="min-w-0 lg:col-span-7 space-y-5">
           <div className="rounded-2xl p-5" style={{ backgroundColor: theme.surfaceContainerLowest }}>
-            <div className="text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>CH.{ch.id} · {ch.subtitle}</div>
+            <div className="text-xs font-mono"
+              style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('numeric') }}>CH.{ch.id} · {ch.subtitle}</div>
             <div className="mt-1 text-3xl font-black tracking-tight" style={{ color: theme.primary }}>{ch.title}</div>
             <p className="mt-2 text-sm italic" style={{ color: theme.onSurfaceVariant }}>{ch.flavor}</p>
             <div className="mt-4 flex items-center gap-3">
@@ -129,7 +134,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             <Stat theme={theme} label="阵法" value={activeFormations().length} />
           </div>
         </Panel>
-        <Panel theme={theme} className="lg:col-span-5 space-y-3">
+        <Panel theme={theme} className="min-w-0 lg:col-span-5 space-y-3">
           <div className="text-lg font-bold">战前符文 · 三选一</div>
           <p className="text-xs" style={{ color: theme.onSurfaceVariant }}>选定后本场战斗生效，可随时更换</p>
           {runs.map(r => <button key={r.id} type="button" onClick={() => act(prog.chooseRune(r.id))}
@@ -152,7 +157,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           ['formation', '阵型', BATTLE_FORMATIONS.find(f => f.id === snap.formationId)?.name ?? '锋矢阵'],
           ['recruit', '墨池', `钻石 ${snap.resources.diamond} · 招募 ${snap.recruits} 次`],
           ['bounties', '悬赏', `今日 ${snap.bounties.ids.length} 条 · 已领 ${snap.bounties.claimed.length}`],
-        ] as const).map(([id, label, sub]) => <AospRippleSurface key={id} className="rounded-3xl">
+        ] as const).map(([id, label, sub]) => <AospRippleSurface color={ctx.rippleColor} key={id} className="rounded-3xl">
           <button type="button" onClick={() => ctx.go(id)} className="w-full rounded-3xl border p-4 text-left"
             style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLow, color: theme.onSurface }}>
             <div className="text-base font-bold" style={{ color: theme.primary }}>{label}</div>
@@ -178,7 +183,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
   if (route === 'troops') {
     const s = selected !== null ? SOLDIER_DATA.find(v => v.id === selected) : null;
     return <div className="space-y-6">
-      <Title theme={theme} sub={`已解锁 ${SOLDIER_DATA.filter(v => v.owned).length}/${SOLDIER_DATA.length} · 上阵 ${snap.deployedIds.length}/${CONFIG.MAX_DEPLOYED}`}>兵力库</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`已解锁 ${SOLDIER_DATA.filter(v => v.owned).length}/${SOLDIER_DATA.length} · 上阵 ${snap.deployedIds.length}/${CONFIG.MAX_DEPLOYED}`}>兵力库</Title>
       <div className="flex flex-wrap gap-2">
         {activeFormations().map(f => <Chip key={f.id} theme={theme} active>{f.name}</Chip>)}
         {activeFormations().length === 0 && <Chip theme={theme}>尚未激活阵法</Chip>}
@@ -186,7 +191,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {SOLDIER_DATA.map(d => {
           const st = calcStats(d);
-          return <AospRippleSurface key={d.id} className="rounded-3xl">
+          return <AospRippleSurface color={ctx.rippleColor} key={d.id} className="rounded-3xl">
             <button type="button" onClick={() => { setSelected(d.id); setDetailOpen(true); }}
               className="w-full rounded-3xl border p-4 text-left"
               style={{ backgroundColor: d.owned ? theme.surfaceContainerLow : theme.surfaceContainer,
@@ -270,7 +275,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
     const c = snap.headquarters.camp;
     const ctxA = achievementContext();
     return <div className="space-y-6">
-      <Title theme={theme} sub="大本营、阵法与战绩">总部</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="大本营、阵法与战绩">总部</Title>
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel theme={theme} className="space-y-3">
           <div className="text-lg font-bold">大本营 Lv.{c.level}</div>
@@ -327,7 +332,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
   if (route === 'shop') {
     if (!snap.shopOffers.length) { prog.refreshShop(true); }
     return <div className="space-y-6">
-      <Title theme={theme} sub="金币购买兵种碎片，刷新货架 60 金">商店</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="金币购买兵种碎片，刷新货架 60 金">商店</Title>
       <div className="flex flex-wrap gap-3">
         <RButton theme={theme} onClick={() => act(prog.refreshShop())}>刷新货架（60 金）</RButton>
         <Chip theme={theme} active>金币 {snap.resources.gold}</Chip>
@@ -353,7 +358,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
   if (route === 'trial' || route === 'arena') {
     const trial = route === 'trial';
     return <div className="space-y-6">
-      <Title theme={theme} sub={trial ? '无尽波次，越往后敌军越密' : '与自己的上阵阵容镜像对战'}>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={trial ? '无尽波次，越往后敌军越密' : '与自己的上阵阵容镜像对战'}>
         {trial ? '试炼 · 无尽笔墨' : '竞技场 · 镜中对决'}
       </Title>
       <div className="grid gap-5 lg:grid-cols-2">
@@ -390,14 +395,16 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
   // ── 图鉴 ──────────────────────────────────────────────
   if (route === 'codex') {
     return <div className="space-y-6">
-      <Title theme={theme} sub="兵种、阵法、符文、战术、事件、词缀、字帖、阵型、悬赏全表">图鉴</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="兵种、阵法、符文、战术、事件、词缀、字帖、阵型、悬赏全表">图鉴</Title>
       <Panel theme={theme}>
         <div className="mb-3 text-lg font-bold">兵种 {SOLDIER_DATA.length} 字</div>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {SOLDIER_DATA.map(s => <div key={s.id} className="rounded-2xl border p-3"
             style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer }}>
             <div className="flex items-center gap-2">
-              <span className="text-2xl font-black" style={{ color: s.owned ? theme.primary : theme.onSurfaceVariant }}>{s.name}</span>
+              <span className="text-2xl font-black"
+                style={{ color: s.owned ? theme.primary : theme.onSurfaceVariant,
+                  fontFamily: ctx.decor.font('glyph') }}>{s.name}</span>
               <Chip theme={theme}>{s.rarityLabel}</Chip>
             </div>
             <div className="mt-1 text-xs" style={{ color: theme.onSurfaceVariant }}>{s.skill} · {s.skillDesc}</div>
@@ -448,7 +455,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
       accentHex: theme.primary, onPrimaryHex: theme.onPrimary,
     };
     return <div className="space-y-6">
-      <Title theme={theme} sub="设置项全部使用实验田表达性控件">设置</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="设置项全部使用实验田表达性控件">设置</Title>
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel theme={theme} className="space-y-5">
           <div className="text-lg font-bold">战斗偏好</div>
@@ -484,13 +491,54 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           <RButton theme={theme} onClick={() => ctx.go('atlas')}>组件图鉴（全部 26 个组件）</RButton>
         </Panel>
       </div>
+
+      {/* 字体装点：文字游戏专属，3 套混搭 + 关闭；未就绪字体自动回退系统栈 */}
+      <Panel theme={theme} className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="text-lg font-bold" style={{ fontFamily: ctx.decor.font('display') }}>字体装点</div>
+          <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+            已就绪 {ctx.decor.ready.length} 款在线字体 · 未就绪自动回退
+          </div>
+        </div>
+        <p className="text-sm" style={{ color: theme.onSurfaceVariant }}>
+          只装点品牌、标题、题铭、汉字兵种与数值，正文与按钮仍走系统字体；
+          字体均为 SIL OFL 1.1 免费商用，由官方 CDN 分片按需加载。
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {([{ id: 'off', label: '关闭装点', desc: '全部回退系统字体' } as const, ...DECOR_MIXES]
+            .map(m => <AospRippleSurface key={m.id} className="rounded-2xl" color={ctx.rippleColor}>
+              <button type="button" onClick={() => ctx.decor.setPreset(m.id)}
+                aria-pressed={ctx.decor.preset === m.id}
+                className="flex min-h-12 flex-col items-start gap-0.5 rounded-2xl border px-3 py-2 text-left"
+                style={{ backgroundColor: ctx.decor.preset === m.id ? theme.secondaryContainer : theme.surfaceContainer,
+                  borderColor: ctx.decor.preset === m.id ? theme.primary : theme.outlineVariant,
+                  color: ctx.decor.preset === m.id ? theme.onSecondaryContainer : theme.onSurface }}>
+                <span className="text-sm font-semibold">{m.label}</span>
+                <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>{m.desc}</span>
+              </button>
+            </AospRippleSurface>))}
+        </div>
+        {/* 同一句话用不同角色渲染，直观看到混搭（不是一款刷满全屏） */}
+        {ctx.decor.mix && <div className="grid gap-2 sm:grid-cols-3">
+          {([['brand', '品牌'], ['display', '标题'], ['verse', '题铭'],
+             ['glyph', '汉字兵种'], ['numeric', '数值'], ['seal', '印章短标签']] as const)
+            .map(([role, label]) => <div key={role} className="rounded-2xl p-3"
+              style={{ backgroundColor: theme.surfaceContainerLow }}>
+              <div className="text-[10px]" style={{ color: theme.onSurfaceVariant }}>{label}</div>
+              <div className="mt-1 truncate text-lg"
+                style={{ color: theme.onSurface, fontFamily: ctx.decor.stack(role) }}>
+                {role === 'numeric' ? '5 → 40 步' : role === 'seal' ? '大吉' : '一字一兵'}
+              </div>
+            </div>)}
+        </div>}
+      </Panel>
     </div>;
   }
 
   // ── 取色（AmbientBackdrop 由 App 常驻渲染，这里只做引导与状态）──
   if (route === 'theme') {
     return <div className="space-y-6">
-      <Title theme={theme} sub="10 套色彩方案 · 上传图片自动取色（QuantizerWsmeans + Score）">动态取色</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="10 套色彩方案 · 上传图片自动取色（QuantizerWsmeans + Score）">动态取色</Title>
       <Panel theme={theme} className="space-y-2">
         <p className="text-sm" style={{ color: theme.onSurfaceVariant }}>
           下方是实验田 <span className="font-mono">AmbientBackdrop</span> 组件本体：3 张内置壁纸、上传图片后本地

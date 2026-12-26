@@ -4,15 +4,26 @@
  *
  * 样式口径：不自造任何 CSS。整站只用 Tailwind 原子类 + theme tokens 内联 style，
  * 与实验田 drop-in 组件内部完全同款；交互组件一律来自 src/drop-in。
+ *
+ * 本轮重做：
+ *  · 主题落到 body 背景 + color-scheme + theme-color，暗色不再白底浅字（官方 M3
+ *    明暗同一套 color roles，surface 由 HCT tone 派生）；
+ *  · 涟漪色由 theme.primary 经 hexToRgbaWave 派生（实验田 resolveAccent 的
+ *    lightWave 0.24 / darkWave 0.28 口径），随配色方案与明暗同步，不再用
+ *    AospRippleSurface 的 DEFAULT_WAVE_COLOR 固定蓝紫；
+ *  · 右上角开关加可见「明亮 / 暗色」标签与 Sun / Moon；
+ *  · 紧凑窗口改底部 Navigation Bar（4 主目的地 + 更多抽屉），桌面分组顶栏；
+ *    触摸目标 ≥48dp、安全区、tab highlight 收敛。
  */
 import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import { AmbientBackdrop } from '../drop-in/components/AmbientBackdrop';
 import { DEFAULT_LAB_CONFIG, LabConfigState, resolveTheme } from '../drop-in/components/InteractiveLab';
-import { FrameworkUniformSnapshot } from '../drop-in/aosp/RippleEngine';
+import { FrameworkUniformSnapshot, RippleColorRGBA } from '../drop-in/aosp/RippleEngine';
+import { hexToRgbaWave } from '../drop-in/aosp/dynamicColor';
 import { AospExpressiveSwitch } from '../drop-in/components/AospExpressiveSwitch';
 import { AospRippleSurface } from '../drop-in/components/AospRippleSurface';
-import { Palette, FileText, Sliders, Home, Star, Inbox, Shield, MoreHorizontal, Shuffle } from '../drop-in/icons';
+import { Palette, FileText, Sliders, Home, Star, Inbox, Shield, MoreHorizontal, Shuffle, Sun, Moon, CloseSmall, Menu } from '../drop-in/icons';
 import { M3ThemeTokens } from '../drop-in/aosp/dynamicColor';
 import { useSyncExternalStore } from 'react';
 import { subscribe, getSnapshot, notify, refreshBountiesIfNeeded } from '../game/state';
@@ -22,6 +33,7 @@ import { BattleMode } from '../game/battle/engine';
 import { GameScreens } from './screens/GameScreens';
 import { ExpansionScreen } from './screens/ExpansionScreens';
 import { BattleScreen } from './screens/BattleScreen';
+import { useDecorFonts, DecorApi, DECOR_MIXES } from './decorFonts';
 const ComponentAtlas = lazy(() => import('./ComponentAtlas').then(m => ({ default: m.ComponentAtlas })));
 
 export type Route = 'start' | 'troops' | 'battle' | 'hq' | 'shop' | 'trial' | 'arena'
@@ -40,24 +52,34 @@ export interface AppCtx {
   setBattleLevel: (n: number) => void;
   telemetry: FrameworkUniformSnapshot | null;
   setTelemetry: (v: FrameworkUniformSnapshot | null) => void;
+  /** 随配色方案/明暗派生的涟漪色，所有游戏层 AospRippleSurface 统一消费 */
+  rippleColor: RippleColorRGBA;
+  /** 装饰字体装点（条件式在线字体，未就绪自动回退） */
+  decor: DecorApi;
 }
 
-const NAV: { id: Route; label: string; icon: ReactNode }[] = [
-  { id: 'start', label: '出征', icon: <Home className="h-4 w-4" /> },
-  { id: 'troops', label: '兵力库', icon: <Star className="h-4 w-4" /> },
-  { id: 'hq', label: '总部', icon: <Shield className="h-4 w-4" /> },
-  { id: 'shop', label: '商店', icon: <Inbox className="h-4 w-4" /> },
-  { id: 'trial', label: '试炼', icon: <Shuffle className="h-4 w-4" /> },
-  { id: 'arena', label: '竞技场', icon: <MoreHorizontal className="h-4 w-4" /> },
-  { id: 'scrolls', label: '字帖', icon: <FileText className="h-4 w-4" /> },
-  { id: 'formation', label: '阵型', icon: <Shield className="h-4 w-4" /> },
-  { id: 'recruit', label: '墨池', icon: <Star className="h-4 w-4" /> },
-  { id: 'bounties', label: '悬赏', icon: <Shuffle className="h-4 w-4" /> },
-  { id: 'codex', label: '图鉴', icon: <FileText className="h-4 w-4" /> },
-  { id: 'theme', label: '取色', icon: <Palette className="h-4 w-4" /> },
-  { id: 'atlas', label: '组件图鉴', icon: <MoreHorizontal className="h-4 w-4" /> },
-  { id: 'settings', label: '设置', icon: <Sliders className="h-4 w-4" /> },
+const NAV: { id: Route; label: string; icon: ReactNode; group: 'main' | 'progress' | 'system' }[] = [
+  { id: 'start', label: '出征', icon: <Home className="h-4 w-4" />, group: 'main' },
+  { id: 'troops', label: '兵力库', icon: <Star className="h-4 w-4" />, group: 'main' },
+  { id: 'shop', label: '商店', icon: <Inbox className="h-4 w-4" />, group: 'main' },
+  { id: 'codex', label: '图鉴', icon: <FileText className="h-4 w-4" />, group: 'main' },
+  { id: 'hq', label: '总部', icon: <Shield className="h-4 w-4" />, group: 'progress' },
+  { id: 'trial', label: '试炼', icon: <Shuffle className="h-4 w-4" />, group: 'progress' },
+  { id: 'arena', label: '竞技场', icon: <MoreHorizontal className="h-4 w-4" />, group: 'progress' },
+  { id: 'scrolls', label: '字帖', icon: <FileText className="h-4 w-4" />, group: 'progress' },
+  { id: 'formation', label: '阵型', icon: <Shield className="h-4 w-4" />, group: 'progress' },
+  { id: 'recruit', label: '墨池', icon: <Star className="h-4 w-4" />, group: 'progress' },
+  { id: 'bounties', label: '悬赏', icon: <Shuffle className="h-4 w-4" />, group: 'progress' },
+  { id: 'theme', label: '取色', icon: <Palette className="h-4 w-4" />, group: 'system' },
+  { id: 'atlas', label: '组件图鉴', icon: <MoreHorizontal className="h-4 w-4" />, group: 'system' },
+  { id: 'settings', label: '设置', icon: <Sliders className="h-4 w-4" />, group: 'system' },
 ];
+
+/** 紧凑窗口底部导航：M3 Navigation Bar 3–5 个目的地，第 5 个为「更多」 */
+const BAR_IDS: Route[] = ['start', 'troops', 'shop', 'codex'];
+const GROUP_LABEL: Record<'main' | 'progress' | 'system', string> = {
+  main: '主菜单', progress: '进度', system: '系统',
+};
 
 export default function App() {
   const [isDark, setIsDark] = useState(false);
@@ -66,16 +88,31 @@ export default function App() {
   const [route, setRoute] = useState<Route>('start');
   const [routeArg, setRouteArg] = useState<unknown>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [battleMode, setBattleMode] = useState<BattleMode>('campaign');
   const [battleLevel, setBattleLevel] = useState(1);
   const snap = useSyncExternalStore(subscribe, getSnapshot);
+  const decor = useDecorFonts();
 
   useEffect(() => { loadGame(); refreshBountiesIfNeeded(); notify(); checkAchievements(); }, []);
 
   const theme = useMemo(() => resolveTheme(config, isDark), [config, isDark]);
+  // 实验田 resolveAccent 口径：lightWave 0.24 / darkWave 0.28，由 primary 现场派生
+  const rippleColor = useMemo<RippleColorRGBA>(
+    () => hexToRgbaWave(theme.primary, isDark ? 0.28 : 0.24),
+    [theme.primary, isDark]
+  );
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('dark', isDark);
+    // 明暗要落到 body 背景与原生 color-scheme：仅给组件上色会让暗色出现白底浅字，
+    // 也会让滚动条 / 表单控件 / 系统点击高亮停在亮色口径。
+    root.style.colorScheme = isDark ? 'dark' : 'light';
+    document.body.style.backgroundColor = theme.surface;
+    document.body.style.color = theme.onSurface;
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = theme.surface;
     const pairs: [string, string][] = [
       ['primary', theme.primary], ['on-primary', theme.onPrimary],
       ['primary-container', theme.primaryContainer], ['on-primary-container', theme.onPrimaryContainer],
@@ -97,16 +134,19 @@ export default function App() {
     setToastText(msg);
     window.setTimeout(() => setToastText(v => (v === msg ? null : v)), 2600);
   };
-  const go = (r: Route, arg?: unknown) => { setRoute(r); setRouteArg(arg ?? null); window.scrollTo({ top: 0 }); };
+  const go = (r: Route, arg?: unknown) => {
+    setRoute(r); setRouteArg(arg ?? null); setMoreOpen(false);
+    window.scrollTo({ top: 0 });
+  };
 
   const ctx: AppCtx = {
     theme, isDark, config, setConfig, go, toast, battleMode, setBattleMode,
-    battleLevel, setBattleLevel, telemetry, setTelemetry,
+    battleLevel, setBattleLevel, telemetry, setTelemetry, rippleColor, decor,
   };
 
   const switchProps = {
     mode: config.mode,
-    waveColor: { r: 0.26, g: 0.45, b: 0.9, a: config.waveAlpha } as never,
+    waveColor: hexToRgbaWave(theme.primary, isDark ? 0.28 : 0.24),
     sparkleColor: { r: 1, g: 1, b: 1, a: config.sparkleAlpha } as never,
     sparkleStrength: config.sparkleStrength,
     distortionStrength: config.distortionStrength,
@@ -118,58 +158,73 @@ export default function App() {
   };
 
   return (
-    <div className="relative z-10 min-h-screen font-sans" style={{ color: theme.onSurface }}>
+    <div className="relative z-10 min-h-screen font-sans"
+      style={{ color: theme.onSurface, WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}>
       <header className="sticky top-0 z-40 border-b backdrop-blur-md"
         style={{ backgroundColor: theme.surfaceContainer + 'ee', borderColor: theme.outlineVariant }}>
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3">
-          <button type="button" onClick={() => go('start')} className="flex shrink-0 items-center gap-2 text-left">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold"
-              style={{ backgroundColor: theme.primary, color: theme.onPrimary }}>字</span>
-            <span className="text-base font-bold tracking-tight">文字大作战</span>
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-2.5">
+          <button type="button" onClick={() => go('start')}
+            className="flex min-h-12 shrink-0 items-center gap-2 rounded-full px-1 text-left"
+            aria-label="回到出征首页">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full text-base font-bold"
+              style={{ backgroundColor: theme.primary, color: theme.onPrimary,
+                fontFamily: decor.font('brand') }}>字</span>
+            <span className="text-base font-bold tracking-tight"
+              style={{ fontFamily: decor.font('brand') }}>文字大作战</span>
           </button>
-          <nav aria-label="主导航" className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {NAV.map(n => (
-              <AospRippleSurface key={n.id} className="rounded-full">
-                <button type="button" onClick={() => go(n.id)}
-                  className="flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium"
-                  style={{
-                    backgroundColor: route === n.id ? theme.secondaryContainer : 'transparent',
-                    color: route === n.id ? theme.onSecondaryContainer : theme.onSurfaceVariant,
-                  }}>
-                  {n.icon}{n.label}
-                </button>
-              </AospRippleSurface>
+
+          {/* 桌面：分组顶栏导航（紧凑窗口让位给底部 Navigation Bar） */}
+          <nav aria-label="主导航" className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto lg:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {(['main', 'progress', 'system'] as const).map((g, gi) => (
+              <div key={g} className="flex shrink-0 items-center gap-0.5">
+                {gi > 0 && <span className="mx-1 h-4 w-px shrink-0" style={{ backgroundColor: theme.outlineVariant }} />}
+                {NAV.filter(n => n.group === g).map(n => (
+                  <AospRippleSurface key={n.id} className="rounded-full" color={rippleColor}>
+                    <button type="button" onClick={() => go(n.id)}
+                      aria-current={route === n.id ? 'page' : undefined}
+                      className="flex min-h-10 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: route === n.id ? theme.secondaryContainer : 'transparent',
+                        color: route === n.id ? theme.onSecondaryContainer : theme.onSurfaceVariant,
+                      }}>
+                      {n.icon}{n.label}
+                    </button>
+                  </AospRippleSurface>
+                ))}
+              </div>
             ))}
           </nav>
+
           <div className="flex shrink-0 items-center gap-2">
-            <span className="hidden text-xs font-mono sm:inline" style={{ color: theme.onSurfaceVariant }}>
+            <span className="hidden text-xs font-mono xl:inline"
+              style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric') }}>
               {`第 ${snap.maxUnlockedLevel} 关`}
             </span>
-            <AospExpressiveSwitch checked={isDark} onChange={setIsDark} ariaLabel="切换明暗主题"
-              showIcons {...switchProps} />
+            {/* 右上角：可见文字标签，第一眼就知道这是「明亮 / 暗色」开关 */}
+            <div className="flex items-center gap-1.5 rounded-full px-2 py-1"
+              style={{ backgroundColor: theme.surfaceContainerHigh }}>
+              {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              <span className="text-xs font-semibold" style={{ color: theme.onSurface }}>
+                {isDark ? '暗色' : '明亮'}
+              </span>
+              <AospExpressiveSwitch checked={isDark} onChange={setIsDark}
+                ariaLabel={`明亮暗色开关，当前${isDark ? '暗色' : '明亮'}`}
+                showIcons {...switchProps} />
+            </div>
           </div>
-        </div>
-        <div className="flex gap-1 overflow-x-auto border-t px-3 py-2 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          style={{ borderColor: theme.outlineVariant }}>
-          {NAV.map(n => (
-            <button key={n.id} type="button" onClick={() => go(n.id)}
-              className="flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium"
-              style={{ backgroundColor: route === n.id ? theme.secondaryContainer : theme.surfaceContainerLow,
-                color: route === n.id ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
-              {n.icon}{n.label}
-            </button>
-          ))}
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 pb-24 pt-6">
-        {route === 'battle'
-          ? <BattleScreen ctx={ctx} />
-          : ['scrolls', 'formation', 'recruit', 'bounties'].includes(route)
-            ? <ExpansionScreen ctx={ctx} route={route} />
-          : route === 'atlas'
-            ? <ComponentAtlas ctx={ctx} />
-            : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
+      <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 sm:px-5 lg:pb-24 lg:pt-6">
+        <Suspense fallback={<div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在载入…</div>}>
+          {route === 'battle'
+            ? <BattleScreen ctx={ctx} />
+            : ['scrolls', 'formation', 'recruit', 'bounties'].includes(route)
+              ? <ExpansionScreen ctx={ctx} route={route} />
+              : route === 'atlas'
+                ? <ComponentAtlas ctx={ctx} />
+                : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
+        </Suspense>
       </main>
 
       {/* 实验田 AmbientBackdrop 常驻：背景 portal 全站有效，section 仅在「取色」页可见 */}
@@ -177,18 +232,89 @@ export default function App() {
         <AmbientBackdrop config={config} onConfigChange={setConfig} theme={theme} />
       </div>
 
-      {/* 仅用 Tailwind + theme tokens 的轻量提示（与实验田组件内部写法一致，无自造 CSS） */}
+      {/* 紧凑窗口底部 Navigation Bar：4 主目的地 + 更多 */}
+      <nav aria-label="底部导航" className="fixed inset-x-0 bottom-0 z-40 border-t lg:hidden"
+        style={{ backgroundColor: theme.surfaceContainer, borderColor: theme.outlineVariant,
+          paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="mx-auto flex max-w-7xl items-stretch justify-around">
+          {BAR_IDS.map(id => {
+            const n = NAV.find(v => v.id === id)!;
+            const active = route === id;
+            return <AospRippleSurface key={id} className="flex-1" color={rippleColor}>
+              <button type="button" onClick={() => go(id)} aria-current={active ? 'page' : undefined}
+                className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1">
+                <span className={`flex h-8 w-16 items-center justify-center rounded-full ${active ? 'font-semibold' : ''}`}
+                  style={{ backgroundColor: active ? theme.secondaryContainer : 'transparent',
+                    color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
+                  {n.icon}
+                </span>
+                <span className="text-[11px] font-medium"
+                  style={{ color: active ? theme.onSurface : theme.onSurfaceVariant }}>{n.label}</span>
+              </button>
+            </AospRippleSurface>;
+          })}
+          <AospRippleSurface className="flex-1" color={rippleColor}>
+            <button type="button" onClick={() => setMoreOpen(true)}
+              aria-label="更多页面" aria-expanded={moreOpen}
+              className="flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1">
+              <span className="flex h-8 w-16 items-center justify-center rounded-full"
+                style={{ color: theme.onSurfaceVariant }}><Menu className="h-4 w-4" /></span>
+              <span className="text-[11px] font-medium" style={{ color: theme.onSurfaceVariant }}>更多</span>
+            </button>
+          </AospRippleSurface>
+        </div>
+      </nav>
+
+      {/* 更多抽屉：全 14 个目的地，≥48dp 触摸目标 */}
+      {moreOpen && <div className="fixed inset-0 z-50 flex items-end lg:hidden"
+        style={{ backgroundColor: 'rgba(0,0,0,0.32)' }} onClick={() => setMoreOpen(false)}>
+        <div className="max-h-[80vh] w-full overflow-y-auto rounded-t-3xl p-5"
+          style={{ backgroundColor: theme.surfaceContainerLow, paddingBottom: 'calc(env(safe-area-inset-bottom) + 20px)' }}
+          onClick={e => e.stopPropagation()}>
+          <div className="mb-4 flex items-center justify-between">
+            <span className="text-base font-bold"
+              style={{ color: theme.onSurface, fontFamily: decor.font('display') }}>全部页面</span>
+            <button type="button" onClick={() => setMoreOpen(false)}
+              aria-label="关闭更多页面" className="flex h-12 w-12 items-center justify-center rounded-full"
+              style={{ color: theme.onSurfaceVariant }}><CloseSmall /></button>
+          </div>
+          {(['main', 'progress', 'system'] as const).map(g => <div key={g} className="mb-4">
+            <div className="mb-2 px-1 text-xs font-semibold" style={{ color: theme.primary }}>{GROUP_LABEL[g]}</div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {NAV.filter(n => n.group === g).map(n => {
+                const active = route === n.id;
+                return <AospRippleSurface key={n.id} className="rounded-2xl" color={rippleColor}>
+                  <button type="button" onClick={() => go(n.id)}
+                    aria-current={active ? 'page' : undefined}
+                    className="flex min-h-14 w-full items-center gap-2 rounded-2xl px-3 text-sm font-medium"
+                    style={{ backgroundColor: active ? theme.secondaryContainer : theme.surfaceContainer,
+                      color: active ? theme.onSecondaryContainer : theme.onSurface }}>
+                    {n.icon}{n.label}
+                  </button>
+                </AospRippleSurface>;
+              })}
+            </div>
+          </div>)}
+        </div>
+      </div>}
+
+      {/* 仅用 Tailwind + theme tokens 的轻量提示 */}
       {toastText && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg"
+        <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg lg:bottom-6"
           style={{ backgroundColor: theme.inverseSurface, color: theme.inverseOnSurface }}>
           {toastText}
         </div>
       )}
-      <footer className="border-t py-6 text-center text-xs" style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>
+      <footer className="border-t pt-6 text-center text-xs pb-[calc(env(safe-area-inset-bottom)+88px)] lg:pb-6"
+        style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>
         <div className="mx-auto max-w-7xl px-4">
-          文字大作战 · M3E 版 — 交互组件与取色引擎全部来自实验田 drop-in（AOSP 17 唯一真源口径）
+          <span style={{ fontFamily: decor.font('verse') }}>
+            文字大作战 · M3E 版 — 交互组件与取色引擎全部来自实验田 drop-in（AOSP 17 唯一真源口径）
+          </span>
           <span className="mx-2" aria-hidden="true">·</span>
-          金币 {snap.resources.gold} / 钻石 {snap.resources.diamond} / 胜场 {snap.stats.wins}
+          <span style={{ fontFamily: decor.font('numeric') }}>
+            金币 {snap.resources.gold} / 钻石 {snap.resources.diamond} / 胜场 {snap.stats.wins}
+          </span>
         </div>
       </footer>
     </div>

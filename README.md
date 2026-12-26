@@ -137,6 +137,88 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 `skillUnlockLevel` 已下沉到战场实体 `soldierLevel`：未达等级的兵种技能（含上场触发型、
 首击暴击、蓝量回复加成）一律不生效；`resolveDamage` 仍是伤害唯一出口。
 
+## 本轮重做：主题落地 / 配色涟漪同步 / 紧凑窗口导航 / 拖拽手感
+
+回源口径（网络）：M3 明暗使用**同一套 color roles**（primary / on-primary / surface…），
+由 HCT tone 派生，暗色不是给亮色叠一层黑；`states($color)` 的涟漪/状态层颜色按传入色
+与明暗取 opacity；紧凑窗口（<600dp）官方用 **Navigation Bar**（3–5 个目的地），
+触摸目标建议 ≥48dp。仓库内可参考资源：实验田 drop-in 的 `hexToRgbaWave` /
+`resolveAccent`（lightWave 0.24 / darkWave 0.28）、`docs/` 12 张真浏览器截图、
+`docs/verify.mjs` 80 项综合断言。本轮只改宿主页，不改 drop-in 44 文件。
+
+修掉的问题：
+
+1. **暗色白底浅字**：主题原先只写 `--md-sys-color-*` 与根 div 的 `color`，body 背景
+   仍是浏览器白；暗色下标题用 `onSurface`（浅色）落在白底上几乎不可见。现在把
+   `theme.surface` 落到 body 背景、`color-scheme` 落到 documentElement、
+   `theme-color` meta 随 surface 更新（原生滚动条/表单/移动端状态栏同步）。
+2. **切换配色后涟漪仍是默认蓝紫**：所有游戏层 `AospRippleSurface` 都没传 `color`，
+   吃的是组件内 `DEFAULT_WAVE_COLOR = {0.31,0.27,0.9,0.22}`。现在由
+   `hexToRgbaWave(theme.primary, isDark ? 0.28 : 0.24)` 派生（实验田
+   `resolveAccent` 的 darkWave/lightWave 口径），经 `AppCtx.rippleColor` 统一注入，
+   `RButton` 与开关自身 `waveColor` 同口径；配色/明暗切换即时生效。
+3. **右上角开关迷惑**：加可见「明亮 / 暗色」文字标签 + `Sun` / `Moon`，
+   aria-label 改为「明亮暗色开关，当前…」。
+4. **紧凑窗口排版**：桌面顶栏按「主菜单 / 进度 / 系统」分组；<1024px 隐藏顶栏导航，
+   改底部 Navigation Bar（出征 / 兵力库 / 商店 / 图鉴 / 更多），「更多」抽屉按分组列出
+   全部 14 个页面。导航项 ≥48px、安全区 `env(safe-area-inset-bottom)`、
+   `WebkitTapHighlightColor: transparent`、`touchAction: manipulation`。
+5. **拖放实际不生效 + 移动端手感**：旧实现在卡片上 `setPointerCapture`，后续
+   `pointermove/up` 全被卡片吞掉，board 处理器永远收不到（ghost 不跟随、落子不触发）。
+   改为卡片 `touch-action:none` + window 级 pointer 流：ghost 跟随触点、我方半区高亮、
+   落点合法性即时反馈、越界/取消手势清理；新增**轻点快速落子**（不必精准拖动），
+   手牌横向滚动、卡片 72×72、按下缩放反馈。
+
+新增 `docs/verify-ui-round.mjs` 专项（主题令牌/对比度/涟漪 canvas 像素/明亮标签/
+底部导航与抽屉/48dp/拖拽与轻点落子/4 视口溢出/零 pageerror）；`docs/verify.mjs`
+的明暗选择器同步为新的 aria-label。
+
+## 字体装点：在线字体 · 多样混搭（文字游戏专属）
+
+> 用户口径「如果朱雀仿宋之类的字体能够在线上调用了的话使用它来作为装饰，选择要多样混搭」。
+
+### 能不能在线调用：能，已实测
+
+| 通道 | 地址 | 沙盒实测 |
+|---|---|---|
+| 朱雀仿宋（主） | `cdn.jsdelivr.net/npm/@free-fonts/zhuque-fangsong@1.0.0/zhuque-fangsong.css` | **200** |
+| 霞鹜文楷 | `cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css` | **200** |
+| Google Fonts 9 款 | `fonts.googleapis.com/css2?…`（龙藏、刘建毛草、志莽行书、马善政、DotGothic16、Rampart One、Train One、Yuji Syuku、Google Sans Code） | **200** |
+| ZeoSeven 增强 6 款 | `fontsapi.zeoseven.com/{7,309,440,175,122,253}/main/result.css`（朱雀仿宋 technical preview / 京华老宋 / 汇文仿宋 / 猫啃网风雅宋 / 沐瑶软笔 / Jason 手写） | 沙盒出口策略 403，线上可用时自动加入 |
+
+- **授权**：朱雀仿宋 v0.212 与霞鹜文楷、Google Fonts 各款均 **SIL OFL 1.1**，明确允许
+  网页 WebFont 嵌入与免费商用；ZeoSeven FontsAPI 是公开免费商用字体 CDN。
+- **分片按需**：朱雀仿宋 CSS 含 **187 个 256 码位 `unicode-range` 分片**，
+  浏览器只下载页面实际用到的块，不拖慢秒开。
+- 仓内参考：`src/drop-in/components/OnlineFontLibrary.tsx` 的 `ONLINE_FONTS` 清单
+  （朱雀仿宋 = ZeoSeven id 7，家族名带 `(technical preview)`），与
+  ZeoSeven Fonts API 官方文档 `zsft.zeoseven.com/docs/fontsapi/use`。
+
+### 条件式使用（正是「如果……的话」）
+
+`src/app/decorFonts.ts` 的 `useDecorFonts()`：按需注入 `<link data-decor-font>` →
+`document.fonts.load()` 真探测就绪 → **只有已就绪字体才进入 font-family 栈**，
+未就绪自动回退系统字体（宋 / 楷 / 等宽按角色分配）。CDN 全被拦时页面照常可用、零 pageerror。
+设置页可一键「关闭装点」，预设写 `localStorage`，刷新保持。
+
+### 3 套混搭 × 7 个装饰角色
+
+只装点「字即画面」的位置，**正文、导航、按钮仍走系统字体**（可读、不闪）：
+
+| 角色 | 落点 | 仿宋书卷 | 楷行墨韵 | 金石篆意 |
+|---|---|---|---|---|
+| 品牌 | 顶栏「文字大作战」/ 圆字 | 朱雀仿宋 | 龙藏 | 京华老宋 |
+| 标题 | 各页 `Title` | 朱雀仿宋 / 京华老宋 | 志莽行书 | 猫啃网风雅宋 |
+| 题铭 | 副标题 / 章节题记 / footer | 霞鹜文楷 | 马善政 | Yuji Syuku |
+| 汉字兵种 | 手牌大字 / 棋盘单字 / 兵力库大字 | 霞鹜文楷 | 沐瑶软笔 | Train One |
+| 数值 | 蓝量 / 关卡 / 统计 | Google Sans Code | DotGothic16 | DotGothic16 |
+| 印章短标签 | 徽章极短文本 | Yuji Syuku | Rampart One | Train One |
+| 等宽 | 战报 / 日志 | Google Sans Code | 霞鹜文楷 Mono | Google Sans Code |
+
+设置页「字体装点」面板可直接切换 3 套 + 关闭，并用同一句话按 6 个角色实时预览混搭效果。
+**零自造 CSS 规则**：`@font-face` 全由官方样式表提供，宿主页只用内联 `fontFamily` 消费；
+`src/drop-in/` 44 文件逐位未改。
+
 ## 验证（真 Chrome 153 + Playwright，无头）
 
 **综合验证 80/80 + 拓展逻辑单测 31/31 + 原纯逻辑 11/11 + 完整长局 3 条路径全部通过**：
@@ -153,6 +235,8 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 - 完整长局：**大捷**（奖励/碎片/成就/关卡推进 +1/存档写入）、**败北**（losses +1、关卡不变）、
   **下一关**（进入第 2 关、棋盘重置、结算层消失、5 条战术就位）三条路径均跑通，零 pageerror。
 
+`node docs/verify-decor-fonts.mjs`（字体装点专项 36 项，含 CDN 可用/全拦双路）·
+`node docs/verify-ui-round.mjs`（UI/主题/拖拽专项）·
 `tsc --noEmit` 0 错误 · `eslint --max-warnings=0` 0 · `vite build` 成功
 （首屏 439.15 kB + 图鉴按需 306.25 kB JS，46.50 kB CSS；无 >500 kB 警告）· `drop-in/verify.mjs` 全绿。
 
@@ -161,6 +245,9 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 1. **外部字体 CDN**：`OnlineFontLibrary` / `VariableFontPlayground` 是实验田组件自带的
    ZeoSeven / jsDelivr 字体通道，受限网络下会被 ORB/CORS 拦（本环境实测若干条）。
    按「不改写实验田组件」的要求**原样保留**，字体回退栈已就位，不影响功能。
+   本轮装饰字体的三条主通道（jsDelivr 朱雀仿宋 / jsDelivr 霞鹜文楷 / Google Fonts）
+   沙盒实测均 200；ZeoSeven 的 6 条**增强通道**被出口策略 403 拦下时静默回退，
+   线上可用则自动加入混搭——这正是条件式加载的设计目的。
 2. **`npm install` 需 `--legacy-peer-deps`**：见上文版本核验段（未改实验田版本号）。
 
 > 上一版的另三条留口已收口：bundle 通过 `React.lazy` 按需加载图鉴降至首屏 408 kB；
@@ -175,6 +262,6 @@ src/
 ├── app/            App.tsx（主题+路由+AmbientBackdrop）/ ComponentAtlas.tsx / screens/*
 └── index.css       仅 @import "tailwindcss" + dark variant + @theme 字体映射
 public/wallpapers/  实验田 gh-pages 真源 3 张
-docs/               版本核验与全量核查报告 + 真浏览器截图证据 + verify.mjs
+docs/               版本核验与全量核查报告 + 真浏览器截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs
 scripts/            拓展逻辑层单测 logic-check.cjs
 ```

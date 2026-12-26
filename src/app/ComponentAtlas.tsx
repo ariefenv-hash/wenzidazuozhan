@@ -74,7 +74,7 @@ export function ComponentAtlas({ ctx }: { ctx: AppCtx }) {
   );
 
   return <div className="space-y-6">
-    <Title theme={theme} sub={`实验田 drop-in 全量组件挂载 · ${MOUNTED.length} 个在此 + AmbientBackdrop 由 App 常驻 = 26 个`}>
+    <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`实验田 drop-in 全量组件挂载 · ${MOUNTED.length} 个在此 + AmbientBackdrop 由 App 常驻 = 26 个`}>
       组件图鉴
     </Title>
     <Panel theme={theme} className="space-y-2">
@@ -108,7 +108,7 @@ export function ComponentAtlas({ ctx }: { ctx: AppCtx }) {
               MDC 官方 AVD 复选框
             </button>
           </div>
-          <AospRippleSurface className="rounded-2xl">
+          <AospRippleSurface color={ctx.rippleColor} className="rounded-2xl">
             <div className="rounded-2xl border p-5 text-sm font-semibold"
               style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer }}>
               点按此处：AOSP RippleDrawable 涟漪（WebGL2）

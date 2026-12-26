@@ -39,9 +39,9 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
     const equippedIds = Object.keys(game.equips).map(Number);
     const inv = game.scrollInventory;
     return <div className="space-y-6">
-      <Title theme={theme} sub={`八卷字帖 · 每兵一帖 · 最高 Lv.${SCROLL_MAX_LEVEL} · 库存 ${inv.length} 卷`}>字帖</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`八卷字帖 · 每兵一帖 · 最高 Lv.${SCROLL_MAX_LEVEL} · 库存 ${inv.length} 卷`}>字帖</Title>
       <div className="grid gap-5 lg:grid-cols-12">
-        <Panel theme={theme} className="lg:col-span-7 space-y-3">
+        <Panel theme={theme} className="min-w-0 lg:col-span-7 space-y-3">
           <div className="text-lg font-bold">字帖谱</div>
           <div className="grid gap-2 sm:grid-cols-2">
             {SCROLLS.map(sc => <div key={sc.id} className="rounded-2xl border p-3"
@@ -65,11 +65,11 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
             </div>)}
           </div>
         </Panel>
-        <Panel theme={theme} className="lg:col-span-5 space-y-3">
+        <Panel theme={theme} className="min-w-0 lg:col-span-5 space-y-3">
           <div className="text-lg font-bold">装备对象</div>
           <p className="text-xs" style={{ color: theme.onSurfaceVariant }}>先选士兵，再点左侧「锻造并装备」</p>
           <div className="flex flex-wrap gap-2">
-            {SOLDIER_DATA.filter(s => s.owned).map(s => <AospRippleSurface key={s.id} className="rounded-full">
+            {SOLDIER_DATA.filter(s => s.owned).map(s => <AospRippleSurface color={ctx.rippleColor} key={s.id} className="rounded-full">
               <button type="button" onClick={() => setTarget(s.id)}
                 className="flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm"
                 style={{ borderColor: target === s.id ? theme.primary : theme.outlineVariant,
@@ -111,7 +111,7 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
             <div className="flex flex-wrap gap-2">
               {inv.map((scId, i) => {
                 const sc = SCROLLS.find(v => v.id === scId);
-                return <AospRippleSurface key={i} className="rounded-full">
+                return <AospRippleSurface color={ctx.rippleColor} key={i} className="rounded-full">
                   <button type="button" onClick={() => {
                     const id = target ?? SOLDIER_DATA.find(s => s.owned)?.id;
                     if (id) act(ex.equipFromInventory(id, scId));
@@ -131,7 +131,7 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
   // ── 阵型 ────────────────────────────────────────────────
   if (r === 'formation') {
     return <div className="space-y-6">
-      <Title theme={theme} sub="上阵顺序决定阵位；阵位加成与阵法羁绊、符文、字帖叠加">阵型</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="上阵顺序决定阵位；阵位加成与阵法羁绊、符文、字帖叠加">阵型</Title>
       <div className="grid gap-3 sm:grid-cols-2">
         {BATTLE_FORMATIONS.map(f => <Panel key={f.id} theme={theme} className="space-y-3">
           <div className="flex items-center justify-between">
@@ -179,7 +179,7 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
   // ── 墨池招募 ────────────────────────────────────────────
   if (r === 'recruit') {
     return <div className="space-y-6">
-      <Title theme={theme} sub="钻石消费出口：碎片 / 字帖 / 金币 / 大吉返还">墨池招募</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="钻石消费出口：碎片 / 字帖 / 金币 / 大吉返还">墨池招募</Title>
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel theme={theme} className="space-y-4">
           <div className="text-5xl font-black" style={{ color: theme.primary }}>{snap.resources.diamond} <span className="text-lg">钻</span></div>
@@ -232,7 +232,7 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
   if (r === 'bounties') {
     const stats = bountyStats();
     return <div className="space-y-6">
-      <Title theme={theme} sub={`${snap.bounties.date} · 每日刷新 3 条 · 累计领取 ${snap.bountiesClaimed} 次`}>每日悬赏</Title>
+      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`${snap.bounties.date} · 每日刷新 3 条 · 累计领取 ${snap.bountiesClaimed} 次`}>每日悬赏</Title>
       <div className="grid gap-3 sm:grid-cols-3">
         {snap.bounties.ids.map(id => {
           const b = BOUNTY_POOL.find(v => v.id === id);
