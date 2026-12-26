@@ -64,7 +64,10 @@ const fxCollect = p => p.evaluate(() => {
   ck('路由舞台存在（data-route-stage）', await p.locator('[data-route-stage]').count() === 1);
   const c0 = await cnt(p, '[data-route-stage]');
   ck('首屏路由入场动画已播放', c0 >= 1, c0);
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(80);
+  // 界面框架收敛轮：设置已收进「更多」抽屉，展开态 rail 需先收起
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(350);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(80);
   const c1 = await cnt(p, '[data-route-stage]');
   ck('路由切换重放入场动画', c1 > c0, `${c0} -> ${c1}`);
   ck('舞台跟随新路由', await p.locator('[data-route-stage]').getAttribute('data-route-stage') === 'settings');
@@ -90,7 +93,7 @@ const fxCollect = p => p.evaluate(() => {
     (await p.locator('main').innerText()).includes('路由入场'));
 
   // 明暗过渡
-  const sw = p.locator('header [aria-label^="明亮暗色开关"]').first();
+  const sw = p.locator('header button[aria-label^="切换到"]').first();
   await sw.click(); await p.waitForTimeout(60);
   ck('明暗切换启用 body 内联过渡',
     (await p.evaluate(() => document.body.style.transition)).includes('background-color'));
@@ -221,7 +224,10 @@ const fxCollect = p => p.evaluate(() => {
 {
   const { ctx, p, errs } = await open({ settings: { difficulty: 2, battleSpeed: 2, autoDeploy: false, sound: false, reduceMotion: true } });
   const c0 = await cnt(p, '[data-route-stage]');
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(80);
+  // 界面框架收敛轮：设置收进「更多」抽屉，展开态 rail 需先收起
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(250);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(80);
   ck('减少动效下路由不播放入场动画', (await cnt(p, '[data-route-stage]')) === c0, c0);
   ck('设置页提示减少动效已接管',
     (await p.locator('main').innerText()).includes('减少动效」已开启'));
@@ -239,7 +245,7 @@ const fxCollect = p => p.evaluate(() => {
 // ── D. 明暗配色跟随 + 4 视口 ─────────────────────────────
 {
   const { ctx, p, errs } = await open();
-  await p.locator('header [aria-label^="明亮暗色开关"]').first().click(); await p.waitForTimeout(380);
+  await p.locator('header button[aria-label^="切换到"]').first().click(); await p.waitForTimeout(380);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(650);
   const bb = await p.locator('main button').filter({ hasText: /蓝/ }).first().boundingBox();
   if (bb) { await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.up(); }

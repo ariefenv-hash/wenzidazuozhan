@@ -123,7 +123,10 @@ const collect = p => p.evaluate(() => {
 // ── B. 开关关闭 / 减少动效 → 全关 ──────────────────────
 {
   const { ctx, p, errs } = await open();
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(400);
+  // 界面框架收敛轮：设置已收进「更多」抽屉，展开态 rail 需先收起
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(350);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(400);
   const sw = p.locator('[aria-label="战斗特效开关"]').first();
   ck('设置页有战斗特效开关', await sw.count() === 1);
   await sw.click(); await p.waitForTimeout(200);
@@ -157,7 +160,7 @@ const collect = p => p.evaluate(() => {
 // ── C. 明暗配色跟随 + 紧凑窗口 ─────────────────────────
 {
   const { ctx, p, errs } = await open();
-  await p.locator('header [aria-label^="明亮暗色开关"]').first().click(); await p.waitForTimeout(250);
+  await p.locator('header button[aria-label^="切换到"]').first().click(); await p.waitForTimeout(250);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(700);
   const bb = await p.locator('main button').filter({ hasText: /蓝/ }).first().boundingBox();
   if (bb) { await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.up(); }

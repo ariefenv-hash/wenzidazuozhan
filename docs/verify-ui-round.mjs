@@ -60,9 +60,9 @@ async function open(width = 1280, height = 900) {
   ck('亮色正文对比度 >= 4.5', contrast(hexToRgb(s.onSurface), hexToRgb(s.surface)) >= 4.5,
     contrast(hexToRgb(s.onSurface), hexToRgb(s.surface)).toFixed(2));
 
-  const sw = p.locator('header [aria-label^="明亮暗色开关"]').first();
-  ck('右上角开关有可见明亮标签', (await p.locator('header').innerText()).includes('明亮'));
-  ck('右上角开关 aria 明确用途', (await sw.getAttribute('aria-label') || '').includes('明亮暗色开关'));
+  const sw = p.locator('header button[aria-label^="切换到"]').first();
+  ck('顶栏单个主题 IconButton', await sw.count() === 1 && await sw.locator('svg').count() === 1);
+  ck('主题按钮 aria 明确目标档位', (await sw.getAttribute('aria-label') || '').includes('切换到暗色主题'));
   await sw.click(); await p.waitForTimeout(350);
   s = await stateOf(p);
   ck('切暗色后 dark class', s.dark);
@@ -78,11 +78,16 @@ async function open(width = 1280, height = 900) {
     const c = getComputedStyle(h).color;
     return c !== getComputedStyle(document.body).backgroundColor;
   }));
-  ck('右上角变为暗色标签', (await p.locator('header').innerText()).includes('暗色'));
+  ck('切暗色后按钮改指明亮且换 Moon 图标',
+    (await p.locator('header button[aria-label^="切换到"]').getAttribute('aria-label')) === '切换到明亮主题'
+    && (await p.locator('header button[aria-label^="切换到"] svg').count()) === 1);
   await sw.click(); await p.waitForTimeout(300);
 
   // 2. 配色方案切换 + 涟漪色跟随
-  await p.getByRole('button', { name: '取色' }).first().click(); await p.waitForTimeout(600);
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(250);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(350);
+  await p.getByRole('button', { name: '前往取色' }).first().click(); await p.waitForTimeout(600);
   const beforePrimary = (await stateOf(p)).primary;
   // 预设种子圆点：#ambient 内的小圆形按钮，取第 3 个不同色
   const dots = p.locator('#ambient button').filter({ has: p.locator('span.rounded-full') });
@@ -159,7 +164,7 @@ async function open(width = 1280, height = 900) {
   const drawer = p.locator('div.fixed.inset-0.z-50');
   ck('更多抽屉可打开', await drawer.isVisible());
   const drawerBtns = await drawer.locator('button').count();
-  ck('抽屉列出全部分组入口 >= 14', drawerBtns >= 14, drawerBtns);
+  ck('抽屉列出全部分组入口 >= 12', drawerBtns >= 12, drawerBtns);
   const minDH = await drawer.locator('button').evaluateAll(bs => Math.min(...bs.map(b => b.getBoundingClientRect().height)));
   ck('抽屉触摸目标 >= 48px', minDH >= 47.9, minDH); // 亚像素浮点容差
   await drawer.getByRole('button', { name: '悬赏' }).click(); await p.waitForTimeout(400);

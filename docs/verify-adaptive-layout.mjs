@@ -92,7 +92,7 @@ for (const [w, h, mode, bp, railW] of CASES) {
     JSON.stringify({ rail: g.rail, bar: g.bar }));
   ck(`${tag} 内容列让出轨宽 ${railW}`, Math.abs(g.colPad - railW) < 1, g.colPad);
   ck(`${tag} app bar 不承载主导航`, g.headerNav === 0 && g.headerButtons <= 4, `${g.headerNav}/${g.headerButtons}`);
-  ck(`${tag} supporting pane 按 Large+`, g.supporting === (w >= 1200), g.supporting);
+  ck(`${tag} 零 30% 辅助窗格`, g.supporting === false, g.supporting);
   ck(`${tag} 无横向溢出`, g.overflow <= 2, g.overflow);
   ck(`${tag} 零 pageerror`, errs.length === 0, errs.slice(0, 2).join(' | '));
   ck(`${tag} 本地零 4xx`, http.length === 0, http.slice(0, 2).join(' | '));
@@ -112,10 +112,9 @@ for (const [w, h, mode, bp, railW] of CASES) {
 {
   const { ctx, p, errs } = await open(1280, 900);
   let g = await geom(p);
-  ck('≥840 默认 expanded rail', g.rail?.state === 'expanded' && g.rail.items === 14, JSON.stringify(g.rail));
-  ck('expanded rail 带 3 组标题', (await p.locator('nav[data-nav="rail"]').innerText()).includes('主菜单')
-    && (await p.locator('nav[data-nav="rail"]').innerText()).includes('进度')
-    && (await p.locator('nav[data-nav="rail"]').innerText()).includes('系统'));
+  ck('≥840 默认 expanded rail 且严格 5 项', g.rail?.state === 'expanded' && g.rail.items === 5, JSON.stringify(g.rail));
+  ck('expanded rail 带 2 组标题', (await p.locator('nav[data-nav="rail"]').innerText()).includes('主菜单')
+    && (await p.locator('nav[data-nav="rail"]').innerText()).includes('进度与总部'));
   ck('active indicator 用 secondary-container', await p.evaluate(() => {
     const el = document.querySelector('nav[data-nav="rail"] [data-rail-item][aria-current="page"] [data-active-indicator]');
     return !!el && !!el.closest('button');
@@ -130,7 +129,7 @@ for (const [w, h, mode, bp, railW] of CASES) {
     && await p.locator('[data-drawer="scrim"]').count() === 1);
   const sheetW = await p.locator('[data-drawer="sheet"]').evaluate(el => el.getBoundingClientRect().width);
   ck('modal rail 宽 280px 且贴左', Math.abs(sheetW - 280) < 1, sheetW);
-  ck('modal rail 列出全部分组入口', await p.locator('[data-drawer="sheet"] button').count() >= 15);
+  ck('modal rail 列出全部分组入口', await p.locator('[data-drawer="sheet"] button').count() >= 12);
   await p.locator('[data-drawer="sheet"]').getByRole('button', { name: '设置' }).click(); await p.waitForTimeout(400);
   ck('modal rail 点击后跳转且关闭', (await p.locator('main').innerText()).includes('设置')
     && await p.locator('[data-drawer="sheet"]').count() === 0);
@@ -147,7 +146,7 @@ for (const [w, h, mode, bp, railW] of CASES) {
   ck('Compact 更多是底部 sheet', await p.locator('[data-drawer-kind="sheet"]').count() === 1);
   await p.getByRole('button', { name: '关闭更多页面' }).click(); await p.waitForTimeout(250);
   // 明暗：rail/bar 背景跟随 surfaceContainer，不出现白底浅字
-  const sw = p.locator('header [aria-label^="明亮暗色开关"]').first();
+  const sw = p.locator('header button[aria-label^="切换到"]').first();
   await sw.click(); await p.waitForTimeout(350);
   const dark = await p.evaluate(() => {
     const bar = document.querySelector('nav[data-nav="bar"]');
@@ -170,7 +169,8 @@ for (const [w, h, mode, bp, railW] of CASES) {
 }
 {
   const { ctx, p } = await open(1440, 900);
-  ck('Large 非战斗页有辅助窗格', await p.locator('[data-supporting-pane]').isVisible());
+  ck('Large 非战斗页零 30% 辅助窗格', await p.locator('[data-supporting-pane]').count() === 0);
+  ck('Large 主内容干净最大宽度居中', (await p.evaluate(() => { const r = document.querySelector('main').getBoundingClientRect(); return r.width <= 1080 && Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 140; })));
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(650);
   ck(' battle 路由收起辅助窗格保棋盘全宽', await p.locator('[data-supporting-pane]').count() === 0);
   ck('战斗屏仍为左侧 expanded rail', (await geom(p)).rail?.state === 'expanded');

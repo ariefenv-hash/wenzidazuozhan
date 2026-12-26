@@ -52,19 +52,38 @@ const baseSave = (over = {}) => ({
   ...over,
 });
 
+// 界面框架收敛轮：设置 / 次级页收进「更多」抽屉；展开态 rail 需先收起
+async function openDrawer(p) {
+  if (await p.locator('button[aria-label="收起侧边导航栏"]').count()) {
+    await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(250);
+  }
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(300);
+}
+async function goSettings(p) {
+  await openDrawer(p);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click();
+  await p.waitForTimeout(350);
+}
+async function goHQ(p) {
+  await openDrawer(p);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '总部' }).first().click();
+  await p.waitForTimeout(400);
+}
+
 // ── A. 基础（原 38 项） ────────────────────────────────────
 {
   const { ctx, p, errs, fails, http, cdn } = await newPage();
   ck('页面标题', (await p.title()).includes('文字大作战'), await p.title());
-  ck('导航区目的地 >=10', await p.locator('nav[data-nav] button').count() >= 10, await p.locator('nav[data-nav] button').count());
+  ck('侧栏目的地严格 ≤5', await p.locator('[data-rail-item]').count() === 5, await p.locator('[data-rail-item]').count());
   ck('主菜单出征按钮', await p.getByRole('button', { name: /出征 第/ }).count() >= 1);
   const before = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
-  await p.locator('header [aria-label^="明亮暗色开关"]').first().click().catch(() => {});
+  await p.locator('header button[aria-label^="切换到"]').first().click().catch(() => {});
   await p.waitForTimeout(400);
   const after = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
   ck('明暗切换改变主题主色', before !== after, `${before} -> ${after}`);
-  await p.locator('header [aria-label^="明亮暗色开关"]').first().click().catch(() => {});
-  await p.getByRole('button', { name: '取色' }).first().click(); await p.waitForTimeout(600);
+  await p.locator('header button[aria-label^="切换到"]').first().click().catch(() => {});
+  await goSettings(p);
+  await p.getByRole('button', { name: '前往取色' }).first().click(); await p.waitForTimeout(600);
   ck('取色页 AmbientBackdrop 面板', await p.locator('#ambient').count() === 1);
   ck('10 套色彩方案', await p.locator('#ambient button').count() >= 10, await p.locator('#ambient button').count());
   const beforeSeed = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
@@ -79,7 +98,8 @@ const baseSave = (over = {}) => ({
     ck('上传取色驱动整站重新取色', beforeSeed !== afterSeed, `${beforeSeed} -> ${afterSeed}`);
     ck('背景层已铺壁纸', await p.locator('#stretch-portal-host > div').count() >= 1);
   }
-  await p.getByRole('button', { name: '组件图鉴' }).first().click(); await p.waitForTimeout(1500);
+  await goSettings(p);
+  await p.getByRole('button', { name: /组件图鉴/ }).first().click(); await p.waitForTimeout(1500);
   const atlas = await p.locator('main').innerText();
   ck('组件图鉴列出 26 组件', atlas.includes('26 个'), atlas.slice(0, 80));
   for (const name of ['M3CoreComponentsGallery', 'RomAndAospPortSuite', 'SourceInspector', 'VariableFontPlayground', 'AmbientBackdrop'])
@@ -88,7 +108,7 @@ const baseSave = (over = {}) => ({
   for (const [label, re] of [['M3Core', '诚实缺口清单'], ['M3Structural', 'App bars'], ['RomSuite', 'Predictive Back|预测性|ROM'],
     ['SourceInspector', 'AGSL|Shader'], ['LoadingIndicator', 'LoadingIndicator'], ['FontPlayground', 'fvar|可变字体|字轴'], ['Wavy', 'Wavy|波形']])
     ck('图鉴实际挂载 ' + label, new RegExp(re, 'i').test(atlas));
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(500);
+  await goSettings(p);
   ck('设置页滑块 role=slider >=2', await p.locator('[role=slider]').count() >= 2, await p.locator('[role=slider]').count());
   ck('设置页表达性开关 >=3', await p.locator('[role=switch]').count() >= 3, await p.locator('[role=switch]').count());
   await p.getByRole('button', { name: '出征' }).first().click(); await p.waitForTimeout(300);
@@ -129,14 +149,17 @@ const baseSave = (over = {}) => ({
   await p.evaluate(([k, v]) => localStorage.setItem(k, v),
     [KEY, save(baseSave({ resources: { gold: 5000, diamond: 900, exp: 50 } }))]);
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(500);
-  const nav = await p.locator('nav[data-nav]').innerText();
-  for (const n of ['字帖', '阵型', '墨池', '悬赏']) ck('导航新增 ' + n, nav.includes(n));
-  // 出征页词缀与快捷入口
+  // 出征页词缀与快捷入口（先读，再离屏）
   const startTxt = await p.locator('main').innerText();
   ck('出征页展示本关词缀区', startTxt.includes('本关词缀'), startTxt.slice(0, 100));
   ck('出征页 4 个拓展快捷入口', ['字帖', '阵型', '墨池', '悬赏'].filter(x => startTxt.includes(x)).length >= 4);
-  // 字帖页
-  await p.getByRole('button', { name: '字帖' }).first().click(); await p.waitForTimeout(500);
+  await openDrawer(p);
+  const nav = await p.locator('[data-drawer="sheet"]').innerText();
+  for (const n of ['字帖', '阵型', '墨池', '悬赏']) ck('抽屉/子页新增 ' + n, nav.includes(n));
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '总部' }).first().click();
+  await p.waitForTimeout(400);
+  // 字帖页（父屏子标签）
+  await p.locator('[role="tab"]').filter({ hasText: '字帖' }).first().click(); await p.waitForTimeout(500);
   let txt = await p.locator('main').innerText();
   ck('字帖页 8 卷字帖', ['八分帖', '狂草帖', '隶书帖', '行书帖', '篆书帖', '楷书帖', '飞白帖', '兰亭帖'].every(n => txt.includes(n)));
   // 选士兵 + 锻造
@@ -156,7 +179,7 @@ const baseSave = (over = {}) => ({
   ck('卸下归还库存', Object.keys(st.equips || {}).length === 0 && st.scrollInventory.length === 1,
     `${Object.keys(st.equips || {}).length}/${st.scrollInventory.length}`);
   // 阵型页
-  await p.getByRole('button', { name: '阵型' }).first().click(); await p.waitForTimeout(500);
+  await p.locator('[role="tab"]').filter({ hasText: '阵型' }).first().click(); await p.waitForTimeout(500);
   txt = await p.locator('main').innerText();
   ck('阵型页 4 种阵型', ['锋矢阵', '雁行阵', '方圆阵', '一字阵'].every(n => txt.includes(n)));
   ck('阵型页展示六字站位', txt.includes('当前六字站位'));
@@ -165,7 +188,7 @@ const baseSave = (over = {}) => ({
   ck('切换阵型写入存档', st.formationId !== 'fengshi', st.formationId);
   ck('阵型阅历累加', st.formationsUsed.length >= 2, st.formationsUsed.join(','));
   // 墨池
-  await p.getByRole('button', { name: '墨池' }).first().click(); await p.waitForTimeout(500);
+  await p.locator('[role="tab"]').filter({ hasText: '墨池' }).first().click(); await p.waitForTimeout(500);
   txt = await p.locator('main').innerText();
   ck('墨池页展示产出与成就', txt.includes('招募产出') && txt.includes('词缀阅历'));
   await p.getByRole('button', { name: /单次招募/ }).click(); await p.waitForTimeout(500);
@@ -186,7 +209,8 @@ const baseSave = (over = {}) => ({
       claimed: [], baseline: { wins: 4, deployedUnits: 20, tacticsUsed: 4 } },
   }))]);
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(500);
-  await p.getByRole('button', { name: '悬赏' }).first().click(); await p.waitForTimeout(500);
+  await goHQ(p);
+  await p.locator('[role="tab"]').filter({ hasText: '悬赏' }).first().click(); await p.waitForTimeout(500);
   txt = await p.locator('main').innerText();
   ck('悬赏页展示 3 条任务', txt.includes('每日悬赏') && txt.includes('累计指标快照'));
   const claim = p.getByRole('button', { name: '领取奖励' });

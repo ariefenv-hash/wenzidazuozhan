@@ -531,9 +531,8 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
                 title={`${g.strokes} 画 · ${g.structure} · ${g.element} · 部首 ${g.radical}；${g.origin}`}>
                 {g.char}</Chip>)}
             </div>
-            <div className="mt-2 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
-              合体字有自己的五行 / 结构 / 部首，同样参与相克、相生链、地形与同旁链；
-              此前会静默回退「土」，现已补齐。
+            <div className="mt-2 text-xs" style={{ color: theme.onSurfaceVariant }}>
+              合体字有自己的五行 / 结构 / 部首，同样参与相克、相生链、地形与同旁链。
             </div>
           </div>
         </div>

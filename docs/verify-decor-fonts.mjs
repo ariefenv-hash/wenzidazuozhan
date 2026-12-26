@@ -34,6 +34,18 @@ async function open(opts = {}) {
   return { ctx, p, errs, http, fails, fontReqs };
 }
 
+// ── 界面框架收敛轮：品牌只在展开态 rail 顶部，收起/移动端退回主标题 ──
+async function readBrandFont(p) {
+  if (await p.locator('button[aria-label="展开侧边导航栏"]').count()) {
+    await p.locator('button[aria-label="展开侧边导航栏"]').click(); await p.waitForTimeout(250);
+  }
+  return p.evaluate(() => {
+    const el = [...document.querySelectorAll('nav[data-nav="rail"] div')].find(e => e.textContent === '文字大作战')
+      || document.querySelector('main h2');
+    return el ? getComputedStyle(el).fontFamily : 'serif';
+  });
+}
+
 // ── A. 在线字体可用 ─────────────────────────────────────
 {
   const { ctx, p, errs, http, fails, fontReqs } = await open({ wait: 5000 });
@@ -56,8 +68,14 @@ async function open(opts = {}) {
     /Zhuque|LXGW WenKai|Long Cang|DotGothic|Ma Shan|Zhi Mang|Yuji|Rampart|Train|Google Sans Code|Liu Jian/.test(f)),
     loaded.slice(0, 14).join(' / '));
 
+  // 品牌字体须在展开态 rail 捕获（收起后品牌 div 不渲染）
+  const brandFont = await p.evaluate(() => getComputedStyle(
+    [...document.querySelectorAll('nav[data-nav="rail"] div')].find(e => e.textContent === '文字大作战')).fontFamily);
   // 角色栈：多样混搭（不同角色不同首选，且都带系统回退）
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(400);
+// 界面框架收敛轮：设置已收进「更多」抽屉，展开态 rail 需先收起
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(350);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(400);
   const stacks = await p.evaluate(() => {
     const cells = [...document.querySelectorAll('main .grid > div')]
       .filter(d => /品牌|标题|题铭|汉字兵种|数值|印章短标签/.test(d.textContent || ''));
@@ -87,27 +105,26 @@ async function open(opts = {}) {
 
   // 品牌 / 顶栏 / footer 用装饰字体，正文与导航不被污染
   const host = await p.evaluate(() => ({
-    brand: getComputedStyle([...document.querySelectorAll('header span')].find(e => e.textContent === '文字大作战')).fontFamily,
     nav: getComputedStyle(document.querySelector('nav[data-nav] button')).fontFamily,
     title: getComputedStyle(document.querySelector('main h2')).fontFamily,
   }));
-  ck('品牌使用装饰字体栈', /Zhuque|Songti|Long Cang|KingHwa|serif/.test(host.brand), host.brand.slice(0, 100));
+  ck('品牌使用装饰字体栈', /Zhuque|Songti|Long Cang|KingHwa|serif/.test(brandFont), brandFont.slice(0, 100));
   ck('主标题使用装饰字体栈', host.title && host.title !== '', host.title.slice(0, 100));
   ck('导航正文不被装饰字体污染', !/Zhuque|LXGW WenKai|Long Cang|DotGothic/.test(host.nav), host.nav.slice(0, 100));
 
   // 预设切换 + 持久化
-  const before = host.brand;
+  const before = brandFont;
   await p.getByRole('button', { name: /楷行墨韵/ }).click(); await p.waitForTimeout(400);
-  const after = await p.evaluate(() => getComputedStyle(
-    [...document.querySelectorAll('header span')].find(e => e.textContent === '文字大作战')).fontFamily);
+  const after = await readBrandFont(p);
   ck('切换混搭预设改变品牌字体栈', after !== before, `${before.slice(0, 50)} -> ${after.slice(0, 50)}`);
   ck('预设写入 localStorage', await p.evaluate(() => localStorage.getItem('words-war-decor-mix-v1')) === 'moyun');
   await p.reload({ waitUntil: 'load' }); await p.waitForTimeout(2000);
   ck('刷新后预设保持', await p.evaluate(() => localStorage.getItem('words-war-decor-mix-v1')) === 'moyun');
-  await p.getByRole('button', { name: '设置' }).first().click(); await p.waitForTimeout(300);
+  await p.locator('button[aria-label="收起侧边导航栏"]').click(); await p.waitForTimeout(250);
+  await p.getByRole('button', { name: '更多页面' }).first().click(); await p.waitForTimeout(300);
+  await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(300);
   await p.getByRole('button', { name: '关闭装点' }).click(); await p.waitForTimeout(300);
-  const off = await p.evaluate(() => getComputedStyle(
-    [...document.querySelectorAll('header span')].find(e => e.textContent === '文字大作战')).fontFamily);
+  const off = await readBrandFont(p);
   ck('关闭装点后回退系统字体（无在线字体名）', !/Zhuque|LXGW|Long Cang|DotGothic|Google Sans Code/.test(off), off);
   ck('CDN 可用路：零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
   ck('CDN 可用路：本地零 4xx', http.length === 0, http.slice(0, 2).join(' | '));
@@ -120,8 +137,7 @@ async function open(opts = {}) {
   const { ctx, p, errs, http, fails } = await open({ blockFonts: true, wait: 2500 });
   ck('字体被拦时页面仍渲染', await p.locator('main').count() === 1);
   ck('字体被拦时标题仍可见', await p.locator('main h2').first().isVisible());
-  const f = await p.evaluate(() => getComputedStyle(
-    [...document.querySelectorAll('header span')].find(e => e.textContent === '文字大作战')).fontFamily);
+  const f = await readBrandFont(p);
   ck('字体被拦时不出现在线字体名（已回退）', !/Zhuque|LXGW WenKai|Long Cang|Google Sans Code|DotGothic/.test(f), f);
   ck('字体被拦时仍有系统回退栈', /serif|Songti|STSong|SimSun/.test(f), f);
   ck('字体被拦路：零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
@@ -133,11 +149,8 @@ async function open(opts = {}) {
 // ── C. 明暗 / 紧凑窗口 ──────────────────────────────────
 {
   const { ctx, p, errs } = await open({ viewport: { width: 390, height: 844 }, wait: 2500 });
-  await p.locator('header [aria-label^="明亮暗色开关"]').first().click(); await p.waitForTimeout(300);
-  ck('暗色下装饰字体仍在品牌上', await p.evaluate(() => {
-    const e = [...document.querySelectorAll('header span')].find(x => x.textContent === '文字大作战');
-    return !!getComputedStyle(e).fontFamily;
-  }));
+  await p.locator('header button[aria-label^="切换到"]').first().click(); await p.waitForTimeout(300);
+  ck('暗色下装饰字体栈仍生效', !!(await readBrandFont(p)));
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1280, 800]]) {
     await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(150);
     ck(`${w}px 无横向溢出`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2));

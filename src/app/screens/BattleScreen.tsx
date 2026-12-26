@@ -15,7 +15,7 @@ import { initBattleState, stepBattle, deployById, useTactic as applyTactic, last
 import { BattleState } from '../../game/battle/types';
 import { saveGame } from '../../game/storage';
 import { affixView } from '../../game/battle/engine';
-import { Panel, RButton, Title } from './GameScreens';
+import { Panel, RButton } from './GameScreens';
 import { BattleFxLayer } from '../BattleFxLayer';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
@@ -176,11 +176,8 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const enemyMax = st.enemyBase.chars.reduce((n, c) => n + c.maxHp, 0);
 
   return <div className="space-y-5">
-    <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={{
-      campaign: `第 ${st.level} 关 · ${isBoss(st.level) ? '首领战' : '常规战'}`,
-      trial: `无尽试炼 · 第 ${st.wave} 波`, arena: '镜中对决', ascend: '飞升挑战',
-    }[st.mode]}>战场</Title>
-
+    {/* 顶栏已承载页面标题与关卡信息，战场上方不再重复一行 Title，
+        回收的垂直空间留给棋盘与手牌托盘（1280×900 内整盘可见）。 */}
     <div className="grid gap-4 lg:grid-cols-12">
       {/* 战场 */}
       <div className="min-w-0 lg:col-span-8 space-y-3">

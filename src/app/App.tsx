@@ -29,12 +29,12 @@ import { AmbientBackdrop } from '../drop-in/components/AmbientBackdrop';
 import { DEFAULT_LAB_CONFIG, LabConfigState, resolveTheme } from '../drop-in/components/InteractiveLab';
 import { FrameworkUniformSnapshot, RippleColorRGBA } from '../drop-in/aosp/RippleEngine';
 import { hexToRgbaWave } from '../drop-in/aosp/dynamicColor';
-import { AospExpressiveSwitch } from '../drop-in/components/AospExpressiveSwitch';
 import { AospRippleSurface } from '../drop-in/components/AospRippleSurface';
-import { Palette, FileText, Sliders, Home, Star, Inbox, Shield, MoreHorizontal, Shuffle, Sun, Moon, CloseSmall, Menu } from '../drop-in/icons';
+import { FileText, Sliders, Home, Inbox, Shield, MoreHorizontal, Shuffle, Sun, Moon, CloseSmall, Menu,
+  User, Bolt, Play, Bookmark, Plus, Bell, ArrowLeft } from '../drop-in/icons';
 import { M3ThemeTokens } from '../drop-in/aosp/dynamicColor';
 import { useSyncExternalStore } from 'react';
-import { subscribe, getSnapshot, notify, refreshBountiesIfNeeded, activeFormations } from '../game/state';
+import { subscribe, getSnapshot, notify, refreshBountiesIfNeeded } from '../game/state';
 import { loadGame } from '../game/storage';
 import { checkAchievements } from '../game/battle/engine';
 import { BattleMode } from '../game/battle/engine';
@@ -73,27 +73,39 @@ export interface AppCtx {
   motion: MotionApi;
 }
 
+/**
+ * 导航口径（界面框架收敛轮）：
+ *  · 侧栏 / 底栏严格 ≤5 项，PRIMARY_NAV 五项各用不同语义图标，不重复盾牌或星形；
+ *  · 「取色」「组件图鉴」不再是导航目的地，收进设置屏；
+ *  · 进度 / 次级页面合并为父屏（总部）内的子标签页，同时保留在「更多」抽屉。
+ */
 const NAV: { id: Route; label: string; icon: ReactNode; group: 'main' | 'progress' | 'system' }[] = [
-  { id: 'start', label: '出征', icon: <Home className="h-4 w-4" />, group: 'main' },
-  { id: 'troops', label: '兵力库', icon: <Star className="h-4 w-4" />, group: 'main' },
-  { id: 'shop', label: '商店', icon: <Inbox className="h-4 w-4" />, group: 'main' },
-  { id: 'codex', label: '图鉴', icon: <FileText className="h-4 w-4" />, group: 'main' },
-  { id: 'hq', label: '总部', icon: <Shield className="h-4 w-4" />, group: 'progress' },
-  { id: 'trial', label: '试炼', icon: <Shuffle className="h-4 w-4" />, group: 'progress' },
-  { id: 'arena', label: '竞技场', icon: <MoreHorizontal className="h-4 w-4" />, group: 'progress' },
-  { id: 'scrolls', label: '字帖', icon: <FileText className="h-4 w-4" />, group: 'progress' },
-  { id: 'formation', label: '阵型', icon: <Shield className="h-4 w-4" />, group: 'progress' },
-  { id: 'recruit', label: '墨池', icon: <Star className="h-4 w-4" />, group: 'progress' },
-  { id: 'bounties', label: '悬赏', icon: <Shuffle className="h-4 w-4" />, group: 'progress' },
-  { id: 'theme', label: '取色', icon: <Palette className="h-4 w-4" />, group: 'system' },
-  { id: 'atlas', label: '组件图鉴', icon: <MoreHorizontal className="h-4 w-4" />, group: 'system' },
-  { id: 'settings', label: '设置', icon: <Sliders className="h-4 w-4" />, group: 'system' },
+  { id: 'start', label: '出征', icon: <Home className="h-5 w-5" />, group: 'main' },
+  { id: 'troops', label: '兵力库', icon: <User className="h-5 w-5" />, group: 'main' },
+  { id: 'shop', label: '商店', icon: <Inbox className="h-5 w-5" />, group: 'main' },
+  { id: 'codex', label: '图鉴', icon: <FileText className="h-5 w-5" />, group: 'main' },
+  { id: 'hq', label: '总部', icon: <Shield className="h-5 w-5" />, group: 'progress' },
+  { id: 'trial', label: '试炼', icon: <Bolt className="h-5 w-5" />, group: 'progress' },
+  { id: 'arena', label: '竞技场', icon: <Play className="h-5 w-5" />, group: 'progress' },
+  { id: 'scrolls', label: '字帖', icon: <Bookmark className="h-5 w-5" />, group: 'progress' },
+  { id: 'formation', label: '阵型', icon: <Shuffle className="h-5 w-5" />, group: 'progress' },
+  { id: 'recruit', label: '墨池', icon: <Plus className="h-5 w-5" />, group: 'progress' },
+  { id: 'bounties', label: '悬赏', icon: <Bell className="h-5 w-5" />, group: 'progress' },
+  { id: 'settings', label: '设置', icon: <Sliders className="h-5 w-5" />, group: 'system' },
 ];
+/** 侧栏 / 底栏的唯一 5 项来源 */
+const PRIMARY_NAV = NAV.filter(n => n.group === 'main' || n.id === 'hq');
+/** 父屏（总部）内子标签页：进度 / 次级页面不再各占一个侧栏项 */
+const PROGRESS_ROUTES: Route[] = ['hq', 'trial', 'arena', 'scrolls', 'formation', 'recruit', 'bounties'];
+/** 顶栏标题查表：战斗 / 取色 / 组件图鉴不是导航项 */
+const ROUTE_LABEL: Partial<Record<Route, string>> = {
+  battle: '战斗', theme: '取色', atlas: '组件图鉴',
+};
 
 /** 紧凑窗口底部导航：M3 Navigation Bar 3–5 个目的地，第 5 个为「更多」 */
 const BAR_IDS: Route[] = ['start', 'troops', 'shop', 'codex'];
 const GROUP_LABEL: Record<'main' | 'progress' | 'system', string> = {
-  main: '主菜单', progress: '进度', system: '系统',
+  main: '主菜单', progress: '进度与总部', system: '系统',
 };
 
 /** 窗口大小类别断点（dp↔CSS px 近似，按视口判定，不按设备类型） */
@@ -152,8 +164,8 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
   const { theme, rippleColor, go, decor } = ctx;
   // 官方：collapsed 与 expanded 可在任意设备互相过渡；用户手动覆盖断点默认值
   const isExpanded = mode === 'railExpanded' && expanded;
-  const items = isExpanded ? NAV : NAV.filter(n => RAIL_IDS.includes(n.id));
-  const groups = (['main', 'progress', 'system'] as const);
+  const items = isExpanded ? PRIMARY_NAV : PRIMARY_NAV.filter(n => RAIL_IDS.includes(n.id));
+  const groups = (['main', 'progress', 'system'] as const).filter(g => items.some(n => n.group === g));
   return <nav aria-label="侧边导航栏" data-nav="rail" data-rail={isExpanded ? 'expanded' : 'collapsed'}
     className={isExpanded
       ? 'fixed left-0 top-0 z-30 flex h-screen w-[240px] shrink-0 flex-col gap-1 overflow-y-auto border-r px-2 pb-4 pt-11'
@@ -165,11 +177,11 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
       style={{ color: theme.onSurfaceVariant }}>
       <Menu className="h-5 w-5" />
     </button>
-    {isExpanded && <div className="mb-2 px-3 text-base font-bold"
+    {isExpanded && <div className="mb-2 px-3 text-lg font-bold"
       style={{ color: theme.primary, fontFamily: decor.font('brand') }}>文字大作战</div>}
     {groups.map((g, gi) => <div key={g} className={isExpanded ? 'flex w-full flex-col gap-1' : 'flex flex-col items-center gap-1'}>
       {isExpanded && gi > 0 && <span className="mx-3 my-2 h-px" style={{ backgroundColor: theme.outlineVariant }} />}
-      {isExpanded && <div className="px-3 pb-1 text-[11px] font-semibold" style={{ color: theme.primary }}>{GROUP_LABEL[g]}</div>}
+      {isExpanded && <div className="px-3 pb-1 text-xs font-semibold" style={{ color: theme.primary }}>{GROUP_LABEL[g]}</div>}
       {items.filter(n => n.group === g).map(n => {
         const active = route === n.id;
         return <AospRippleSurface key={n.id} className="rounded-full" color={rippleColor}>
@@ -187,7 +199,7 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
                 color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
               {n.icon}
             </span>
-            <span className={isExpanded ? 'text-[13px] font-medium' : 'text-[11px] font-medium'}
+            <span className={isExpanded ? 'text-sm font-medium' : 'text-xs font-medium'}
               style={{ color: active ? theme.secondary : theme.onSurfaceVariant }}>{n.label}</span>
           </button>
         </AospRippleSurface>;
@@ -197,7 +209,7 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
       <button type="button" onClick={onMore} aria-label="更多页面" aria-expanded={false}
         className="flex min-h-16 w-20 flex-col items-center justify-center gap-1 rounded-full transition-transform duration-150 active:scale-95"
         style={{ color: theme.onSurfaceVariant }}>
-        <MoreHorizontal className="h-5 w-5" /><span className="text-[11px] font-medium">更多</span>
+        <MoreHorizontal className="h-5 w-5" /><span className="text-xs font-medium">更多</span>
       </button>
     </AospRippleSurface>}
   </nav>;
@@ -309,26 +321,12 @@ export default function App() {
     battleLevel, setBattleLevel, telemetry, setTelemetry, rippleColor, decor, fxEnabled, setFxEnabled, motion,
   };
 
-  const switchProps = {
-    mode: config.mode,
-    waveColor: hexToRgbaWave(theme.primary, isDark ? 0.28 : 0.24),
-    sparkleColor: { r: 1, g: 1, b: 1, a: config.sparkleAlpha } as never,
-    sparkleStrength: config.sparkleStrength,
-    distortionStrength: config.distortionStrength,
-    systemUiShape: config.systemUiShape,
-    speedMultiplier: config.speedMultiplier,
-    densityScale: config.densityScale,
-    accentHex: theme.primary,
-    onPrimaryHex: theme.onPrimary,
-  };
-
   const isRail = nav.mode === 'railCollapsed' || nav.mode === 'railExpanded';
   const isBar = !isRail;
   /** 当前实际轨宽状态：≥840 默认 expanded，用户可收起为 collapsed */
   const railExpanded = nav.mode === 'railExpanded' && railWide;
   const horizontalBar = nav.mode === 'barMedium';
-  const currentLabel = route === 'battle' ? '战斗' : NAV.find(n => n.id === route)?.label ?? '出征';
-  const showSupporting = nav.w >= BREAKPOINTS.large && route !== 'battle';
+  const currentLabel = ROUTE_LABEL[route] ?? NAV.find(n => n.id === route)?.label ?? '出征';
 
   return (
     <div className={isRail
@@ -344,24 +342,17 @@ export default function App() {
         style={isRail ? { paddingLeft: railExpanded ? 240 : 96 } : undefined}>
         <header className="sticky top-0 z-40 border-b backdrop-blur-md"
           style={{ backgroundColor: theme.surfaceContainer + 'ee', borderColor: theme.outlineVariant }}>
-          <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-3 px-4 py-2.5 min-[1200px]:max-w-[1680px] min-[1600px]:max-w-[1440px]">
-            <button type="button" onClick={() => go('start')}
-              className="flex min-h-12 shrink-0 items-center gap-2 rounded-full px-1 text-left transition-transform duration-150 active:scale-95"
-              aria-label="回到出征首页">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full text-base font-bold"
-                style={{ backgroundColor: theme.primary, color: theme.onPrimary,
-                  fontFamily: decor.font('brand') }}>字</span>
-              <span className="text-base font-bold tracking-tight"
-                style={{ fontFamily: decor.font('brand') }}>文字大作战</span>
-            </button>
-
-            {/* app bar 只放品牌 / 当前目的地 / 断点副标题 / 动作；主导航交给导航区 */}
-            <div className="flex min-w-0 flex-1 flex-col items-start justify-center">
-              <span className="truncate text-sm font-semibold" style={{ color: theme.onSurface,
+          <div className="mx-auto flex w-full max-w-[1080px] items-center justify-between gap-3 px-4 py-2.5">
+            {/* 移动端(<600px) 左侧只显示当前页面名或返回按钮；品牌只在侧栏顶部 / 首页出现一次 */}
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              {route !== 'start' && <button type="button" onClick={() => go('start')}
+                aria-label="返回出征"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 min-[600px]:hidden"
+                style={{ color: theme.onSurfaceVariant }}>
+                <ArrowLeft className="h-5 w-5" />
+              </button>}
+              <span className="truncate text-base font-semibold" style={{ color: theme.onSurface,
                 fontFamily: decor.font('display') }}>{currentLabel}</span>
-              <span className="truncate text-[10px] font-mono" style={{ color: theme.onSurfaceVariant }}>
-                {nav.bp} · {nav.w}×{nav.h}
-              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
@@ -369,74 +360,51 @@ export default function App() {
                 style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric') }}>
                 {`第 ${snap.maxUnlockedLevel} 关`}
               </span>
-              {/* 右上角：可见文字标签，第一眼就知道这是「明亮 / 暗色」开关 */}
-              <div className="flex items-center gap-1.5 rounded-full px-2 py-1"
-                style={{ backgroundColor: theme.surfaceContainerHigh }}>
-                {isDark ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-                <span className="text-xs font-semibold" style={{ color: theme.onSurface }}>
-                  {isDark ? '暗色' : '明亮'}
-                </span>
-                <AospExpressiveSwitch checked={isDark} onChange={setIsDark}
-                  ariaLabel={`明亮暗色开关，当前${isDark ? '暗色' : '明亮'}`}
-                  showIcons {...switchProps} />
-              </div>
+              {/* 单个 IconButton：图标随当前主题切换，aria-label 明说即将切到哪一档 */}
+              <button type="button" onClick={() => setIsDark(v => !v)}
+                aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+                title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+                className="flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
+                style={{ color: theme.onSurfaceVariant }}>
+                {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+              </button>
             </div>
           </div>
         </header>
 
         <main className={[
-          'mx-auto w-full max-w-7xl px-4 pt-5 sm:px-5 min-[840px]:px-6 min-[840px]:pt-6',
-          'min-[1200px]:max-w-[1680px] min-[1200px]:px-8 min-[1600px]:max-w-[1440px]',
-          isBar ? 'pb-28' : 'pb-24',
+          'mx-auto w-full px-4 pt-5 sm:px-5 min-[840px]:px-6 min-[840px]:pt-6',
+          route === 'battle' ? 'max-w-[1680px]' : 'max-w-[1080px]',
+          route === 'battle' ? 'pb-4' : (isBar ? 'pb-28' : 'pb-10'),
         ].join(' ')}>
-          {/* ≥1200dp：canonical supporting pane（主内容弹性 + 辅助窗格固定列），战斗屏保留全宽 */}
-          <div className={showSupporting ? 'grid items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1fr)_300px]' : ''}>
-            <div className="min-w-0">
-              <Suspense fallback={<div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在载入…</div>}>
-                <div ref={stageRef} data-route-stage={route}>
-                {route === 'battle'
-                  ? <BattleScreen ctx={ctx} />
-                  : ['scrolls', 'formation', 'recruit', 'bounties'].includes(route)
-                    ? <ExpansionScreen ctx={ctx} route={route} />
-                    : route === 'atlas'
-                      ? <ComponentAtlas ctx={ctx} />
-                      : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
-                </div>
-              </Suspense>
-            </div>
-            {showSupporting && <aside aria-label="辅助窗格" data-supporting-pane
-              className="sticky top-24 hidden h-fit rounded-3xl p-5 min-[1200px]:block"
-              style={{ backgroundColor: theme.surfaceContainerLow, border: `1px solid ${theme.outlineVariant}` }}>
-              <div className="text-sm font-bold" style={{ color: theme.onSurface,
-                fontFamily: decor.font('display') }}>战况速览</div>
-              <p className="mt-1 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
-                {nav.bp} 宽度类别 · 辅助窗格（主 70% / 辅 30% 口径）
-              </p>
-              <div className="mt-3 space-y-1.5 text-xs" style={{ color: theme.onSurfaceVariant }}>
-                <div>当前目的地：{currentLabel}</div>
-                <div>进度：第 {snap.maxUnlockedLevel} 关 · 胜场 {snap.stats.wins}</div>
-                <div>资源：{snap.resources.gold} 金 / {snap.resources.diamond} 钻</div>
-                <div>阵法：{activeFormations().length} 个</div>
-                <div>字理阅历：合字 {snap.innovation?.fusions ?? 0} 次 ·
-                  地形 {(snap.innovation?.terrainsSeen ?? []).length}/6</div>
-                <div>同旁最长 {snap.innovation?.radicalBest ?? 0} 字 ·
-                  相生 {snap.innovation?.generateBest ?? 0} 字 ·
-                  成势 {snap.innovation?.tempoChains ?? 0} 次</div>
+          {/* 进度 / 次级页面合并为父屏内的子标签页，不再各占侧栏一项 */}
+          {PROGRESS_ROUTES.includes(route) && <div role="tablist" aria-label="进度与总部子页面"
+            className="mb-5 flex flex-wrap gap-2">
+            {PROGRESS_ROUTES.map(id => {
+              const n = NAV.find(v => v.id === id)!;
+              const active = route === id;
+              return <AospRippleSurface key={id} className="rounded-full" color={rippleColor}>
+                <button type="button" role="tab" aria-selected={active} onClick={() => go(id)}
+                  className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-transform duration-150 active:scale-95"
+                  style={{ backgroundColor: active ? theme.secondaryContainer : theme.surfaceContainer,
+                    color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
+                  {n.icon}{n.label}
+                </button>
+              </AospRippleSurface>;
+            })}
+          </div>}
+          <div className="min-w-0">
+            <Suspense fallback={<div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在载入…</div>}>
+              <div ref={stageRef} data-route-stage={route}>
+              {route === 'battle'
+                ? <BattleScreen ctx={ctx} />
+                : ['scrolls', 'formation', 'recruit', 'bounties'].includes(route)
+                  ? <ExpansionScreen ctx={ctx} route={route} />
+                  : route === 'atlas'
+                    ? <ComponentAtlas ctx={ctx} />
+                    : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
               </div>
-              <div className="mt-4 text-[11px] font-semibold" style={{ color: theme.primary }}>快捷入口</div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {(['theme', 'settings', 'atlas'] as const).map(id => {
-                  const n = NAV.find(v => v.id === id)!;
-                  return <AospRippleSurface key={id} className="rounded-full" color={rippleColor}>
-                    <button type="button" onClick={() => go(id)}
-                      className="flex min-h-10 items-center gap-1 rounded-full px-3 text-xs font-medium transition-transform duration-150 active:scale-95"
-                      style={{ backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
-                      {n.icon}{n.label}
-                    </button>
-                  </AospRippleSurface>;
-                })}
-              </div>
-            </aside>}
+            </Suspense>
           </div>
         </main>
 
@@ -445,18 +413,6 @@ export default function App() {
           <AmbientBackdrop config={config} onConfigChange={setConfig} theme={theme} />
         </div>
 
-        <footer className={`border-t pt-6 text-center text-xs ${isBar ? 'pb-[calc(env(safe-area-inset-bottom)+88px)]' : 'pb-6'}`}
-          style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>
-          <div className="mx-auto max-w-7xl px-4 min-[1200px]:max-w-[1680px] min-[1600px]:max-w-[1440px]">
-            <span style={{ fontFamily: decor.font('verse') }}>
-              文字大作战 · M3E 版 — 交互组件与取色引擎全部来自实验田 drop-in（AOSP 17 唯一真源口径）
-            </span>
-            <span className="mx-2" aria-hidden="true">·</span>
-            <span style={{ fontFamily: decor.font('numeric') }}>
-              金币 {snap.resources.gold} / 钻石 {snap.resources.diamond} / 胜场 {snap.stats.wins}
-            </span>
-          </div>
-        </footer>
       </div>
 
       {/* Compact 宽度 / Compact 高度 → 底部 Navigation Bar：4 主目的地 + 更多 */}
@@ -480,7 +436,7 @@ export default function App() {
                     color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
                   {n.icon}
                 </span>
-                <span className="text-[11px] font-medium"
+                <span className="text-xs font-medium"
                   style={{ color: active ? theme.secondary : theme.onSurfaceVariant }}>{n.label}</span>
               </button>
             </AospRippleSurface>;
@@ -493,7 +449,7 @@ export default function App() {
                 : 'flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 transition-transform duration-150 active:scale-95'}>
               <span className="flex h-8 min-w-14 items-center justify-center rounded-full px-2"
                 style={{ color: theme.onSurfaceVariant }}><Menu className="h-4 w-4" /></span>
-              <span className="text-[11px] font-medium" style={{ color: theme.onSurfaceVariant }}>更多</span>
+              <span className="text-xs font-medium" style={{ color: theme.onSurfaceVariant }}>更多</span>
             </button>
           </AospRippleSurface>
         </div>
@@ -511,14 +467,14 @@ export default function App() {
             paddingBottom: 'calc(env(safe-area-inset-bottom) + 20px)' }}
           onClick={e => e.stopPropagation()}>
           <div className="mb-4 flex items-center justify-between">
-            <span className="text-base font-bold"
+            <span className="text-lg font-bold"
               style={{ color: theme.onSurface, fontFamily: decor.font('display') }}>全部页面</span>
             <button type="button" onClick={closeMore}
               aria-label="关闭更多页面" className="flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
               style={{ color: theme.onSurfaceVariant }}><CloseSmall /></button>
           </div>
           {(['main', 'progress', 'system'] as const).map(g => <div key={g} className="mb-4">
-            <div className="mb-2 px-1 text-xs font-semibold" style={{ color: theme.primary }}>{GROUP_LABEL[g]}</div>
+            <div className="mb-2 px-1 text-sm font-semibold" style={{ color: theme.primary }}>{GROUP_LABEL[g]}</div>
             <div className={isRail ? 'grid grid-cols-1 gap-2' : 'grid grid-cols-2 gap-2 sm:grid-cols-3'}>
               {NAV.filter(n => n.group === g).map(n => {
                 const active = route === n.id;

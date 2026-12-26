@@ -63,7 +63,7 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
   ck('图鉴有笔势面板', codex.includes('笔势 · 笔画节奏') && codex.includes('行笔给全军攻速'));
   ck('图鉴有合体字档案 11 字', codex.includes('合体字档案 11 字')
     && ['明', '林', '炎', '昌', '沐', '江', '杠', '杲', '杳', '炅', '朋'].every(c => codex.includes(c)));
-  ck('图鉴说明合体字档案用途', codex.includes('此前会静默回退「土」，现已补齐'));
+  ck('图鉴说明合体字档案用途', codex.includes('合体字有自己的五行 / 结构 / 部首'));
   ck('图鉴结构亲和口径', codex.includes('亲和结构时，攻击再 ×1.06'));
   ck('图鉴相生链长按链长', codex.includes('相生链按链长逐段叠加') && codex.includes('最多 3 段'));
   ck('字理阅历含三项新统计', codex.includes('最长同旁') && codex.includes('成势'));
