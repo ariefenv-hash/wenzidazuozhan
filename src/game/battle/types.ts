@@ -1,4 +1,4 @@
-import { TerrainCell } from '../innovation';
+import { TerrainCell, TempoState } from '../innovation';
 
 export interface Unit {
   id: number;
@@ -55,6 +55,10 @@ export interface BattleMetrics {
   /** 当前连续击杀 / 最高连续击杀 */
   combo: number;
   maxCombo: number;
+  /** 本场最长同旁链 / 最长相生链 / 成势次数 */
+  radicalBest: number;
+  generateBest: number;
+  tempoChains: number;
 }
 
 export interface BattleEventState { name: string; desc: string; remainingMs: number; kind: string; }
@@ -89,6 +93,8 @@ export interface BattleState {
   terrainShift: number;
   /** 本场合字次数 */
   fusionCount: number;
+  /** 笔势：按手动落子笔画数累积的节奏状态 */
+  tempo: TempoState;
   /** 每次状态变化的回调，由 React 订阅 */
   onFrame?: (s: BattleState) => void;
   onLog?: (msg: string) => void;

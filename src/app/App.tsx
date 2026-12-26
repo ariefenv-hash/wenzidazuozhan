@@ -419,6 +419,9 @@ export default function App() {
                 <div>阵法：{activeFormations().length} 个</div>
                 <div>字理阅历：合字 {snap.innovation?.fusions ?? 0} 次 ·
                   地形 {(snap.innovation?.terrainsSeen ?? []).length}/6</div>
+                <div>同旁最长 {snap.innovation?.radicalBest ?? 0} 字 ·
+                  相生 {snap.innovation?.generateBest ?? 0} 字 ·
+                  成势 {snap.innovation?.tempoChains ?? 0} 次</div>
               </div>
               <div className="mt-4 text-[11px] font-semibold" style={{ color: theme.primary }}>快捷入口</div>
               <div className="mt-2 flex flex-wrap gap-2">

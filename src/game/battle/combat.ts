@@ -10,9 +10,10 @@ import { BattleState, Unit } from './types';
 import { playCue } from '../audio';
 import {
   elementOf, wuXingRelation, WU_XING_BONUS, terrainBonusFor, FUSION_SCALE,
+  radicalChain, generateChain, chainFactor, RADICAL_BONUS, GENERATE_BONUS, TEMPO_BONUS,
 } from '../innovation';
 
-export interface DamageResult { dmg: number; crit: boolean; skill?: string }
+export interface DamageResult { dmg: number; crit: boolean; skill?: string; radical?: number; generate?: number }
 
 function healLowestAlly(state: BattleState, team: 'player' | 'enemy', amount: number) {
   const allies = state.units.filter(u => u.alive && u.team === team && u.hp < u.maxHp);
@@ -93,8 +94,10 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
   const skillReady = attacker.skillUnlockLevel === null || attacker.soldierLevel >= attacker.skillUnlockLevel;
   // 攻击者所在地形：金石 +暴击率、烽火 +攻击
   const atkBonus = terrainBonusFor(state.terrain, attacker.x, attacker.y, attacker.char, attacker.type);
+  const tempoDown = state.timedBuffs.some(b => b.kind === 'tempo-down' && b.team === attacker.team);
   const critRate = attacker.critRate + (atkBonus.critRate ?? 0)
-    + (skillReady && attacker.skill === '影袭' ? 18 : 0);
+    + (skillReady && attacker.skill === '影袭' ? 18 : 0)
+    + (tempoDown ? TEMPO_BONUS.downCrit : 0);
   if (CONFIG.FEATURES.ENABLE_CRIT && Math.random() * 100 < critRate) {
     dmg *= 1 + attacker.critDmg / 100;
     crit = true;
@@ -109,13 +112,20 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
     if (attacker.team === 'player') state.metrics.elementalStrikes += 1;
   }
 
-  // 相邻相生链：友军与攻击者相邻且五行相生（任一方向），参考「相邻两字相生就猛」
-  const chain = state.units.some(o => o.alive && o !== attacker && o.team === attacker.team
-    && dist(o, attacker) < WU_XING_BONUS.adjacentRadius
-    && (wuXingRelation(elementOf(o.char), elementOf(attacker.char)) === 'generate'
-      || wuXingRelation(elementOf(attacker.char), elementOf(o.char)) === 'generate'));
+  // 偏旁连横 / 相生链：同口径连通搜索，链长决定倍率（原先只判「有没有相邻」）
+  const node = { char: attacker.char, x: attacker.x, y: attacker.y };
+  const allies = state.units.filter(u => u.alive && u.team === attacker.team && u !== attacker)
+    .map(u => ({ char: u.char, x: u.x, y: u.y }));
+  const rc = radicalChain(node, allies);
+  const gc = generateChain(node, allies);
+  state.metrics.radicalBest = Math.max(state.metrics.radicalBest, rc.length);
+  state.metrics.generateBest = Math.max(state.metrics.generateBest, gc.length);
+  if (rc.length >= 2) dmg *= chainFactor(rc.length, RADICAL_BONUS.perLink, RADICAL_BONUS.maxLinks);
   const resonance = state.timedBuffs.some(b => b.kind === 'resonance' && b.team === attacker.team);
-  if (chain) dmg *= resonance ? WU_XING_BONUS.resonance : WU_XING_BONUS.adjacentGenerate;
+  if (gc.length >= 2) {
+    dmg *= chainFactor(gc.length, GENERATE_BONUS.perLink, GENERATE_BONUS.maxLinks)
+      * (resonance ? WU_XING_BONUS.resonance : 1);
+  }
 
   const haste = state.timedBuffs.some(b => b.kind === 'haste' && b.team === attacker.team);
   const morale = state.timedBuffs.some(b => b.kind === 'morale' && b.team === attacker.team);
@@ -123,8 +133,10 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
   if (haste) dmg *= 1.1;
   if (morale) dmg *= 1.25;
   if (split) dmg *= 1.05;
+  if (tempoDown) dmg *= TEMPO_BONUS.downAtk;
   void overcome;
-  return applySkillOnHit(attacker, target, state, { dmg, crit });
+  return { ...applySkillOnHit(attacker, target, state, { dmg, crit }),
+    radical: rc.length, generate: gc.length };
 }
 
 function dealToUnit(attacker: Unit, target: Unit, state: BattleState) {
@@ -141,7 +153,9 @@ function dealToUnit(attacker: Unit, target: Unit, state: BattleState) {
     m.byUnit[key] = (m.byUnit[key] ?? 0) + reduced;
   }
   const xk = wuXingRelation(elementOf(attacker.char), elementOf(target.char)) === 'overcome' ? ' 相克' : '';
-  state.log.unshift(`${attacker.team === 'player' ? '我' : '敌'}·${attacker.char}${xk}${r.crit ? ' 暴击' : ''}${r.skill ? ` [${r.skill}]` : ''} → ${target.char} -${Math.round(reduced)}`);
+  const rc = r.radical && r.radical >= 2 ? ` 同旁×${r.radical}` : '';
+  const gc = r.generate && r.generate >= 2 ? ` 相生×${r.generate}` : '';
+  state.log.unshift(`${attacker.team === 'player' ? '我' : '敌'}·${attacker.char}${xk}${rc}${gc}${r.crit ? ' 暴击' : ''}${r.skill ? ` [${r.skill}]` : ''} → ${target.char} -${Math.round(reduced)}`);
   if (state.log.length > 24) state.log.length = 24;
   if (target.hp <= 0) {
     target.alive = false; target.hp = 0;
@@ -161,11 +175,13 @@ export function moveUnit(u: Unit, state: BattleState, dt: number) {
 
   const hasTarget = findTargetForUnit(u, state);
   const buffSpeed = state.timedBuffs.some(b => (b.kind === 'ink' || b.kind === 'haste') && b.team === u.team) ? 1.4 : 1;
+  const tempoUp = state.timedBuffs.some(b => b.kind === 'tempo-up' && b.team === u.team);
+  const aspdSpeed = buffSpeed * (tempoUp ? TEMPO_BONUS.upAspd : 1);
   const tb = terrainBonusFor(state.terrain, u.x, u.y, u.char, u.type);
   const terrainAspd = tb.aspd ?? 1;
   const terrainMs = tb.ms ?? 1;
   const effRange = u.attackRange * (tb.range ?? 1);
-  const speed = buffSpeed * terrainMs;
+  const speed = buffSpeed * terrainMs * (tempoUp ? TEMPO_BONUS.upMs : 1);
 
   if (!hasTarget) {
     u.y += u.moveDir * u.moveSpeed * CONFIG.MOVE_SPEED_SCALE * speed * dt;
@@ -218,7 +234,7 @@ export function moveUnit(u: Unit, state: BattleState, dt: number) {
       } else {
         dealToUnit(u, attackTarget as Unit, state);
       }
-      u.attackCooldown = u.attackInterval / buffSpeed / terrainAspd;
+      u.attackCooldown = u.attackInterval / aspdSpeed / terrainAspd;
     }
     u.state = 'attacking';
     return;

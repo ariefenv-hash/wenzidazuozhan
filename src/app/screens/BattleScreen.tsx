@@ -19,7 +19,8 @@ import { Panel, RButton, Title } from './GameScreens';
 import { BattleFxLayer } from '../BattleFxLayer';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
-import { TERRAINS, TERRAIN_GRID } from '../../game/innovation';
+import { TERRAINS, TERRAIN_GRID, terrainAt, glyphOf, strokesOf, TEMPO_BONUS,
+  RADICAL_BONUS, GENERATE_BONUS } from '../../game/innovation';
 
 export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const { theme } = ctx;
@@ -192,6 +193,36 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             <span>用时 {Math.floor(st.elapsedMs / 1000)}s</span>
             <span style={{ color: theme.primary }}>{st.activeEvent ? `事件 · ${st.activeEvent.name}` : '风平浪静'}</span>
           </div>
+          {/* 机制 HUD：笔势 / 同旁链 / 相生链 / 落点地形，四项都是实时读战斗态真值 */}
+          <div data-mechanics-hud className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+            <span data-tempo-hud className="rounded-full px-2 py-0.5"
+              style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}
+              title={`连续同向落子 ${TEMPO_BONUS.threshold} 次成势；同画为叠笔打断`}>
+              笔势 · {st.tempo.dir === 'flat' ? '起笔' : st.tempo.dir === 'up' ? '行笔' : '收锋'}
+              {' '}{st.tempo.count}/{TEMPO_BONUS.threshold}
+              {st.metrics.tempoChains > 0 ? ` · 已成势 ${st.metrics.tempoChains}` : ''}
+            </span>
+            <span data-radical-hud className="rounded-full px-2 py-0.5"
+              style={{ backgroundColor: theme.secondaryContainer, color: theme.onSecondaryContainer }}
+              title={`同部首相邻链，每多一字 +${Math.round(RADICAL_BONUS.perLink * 100)}% 伤害`}>
+              同旁 · 最长 {st.metrics.radicalBest} 字
+            </span>
+            <span data-generate-hud className="rounded-full px-2 py-0.5"
+              style={{ backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}
+              title={`五行相生链，每多一字 +${Math.round(GENERATE_BONUS.perLink * 100)}% 伤害；题铭期间再放大`}>
+              相生 · 最长 {st.metrics.generateBest} 字
+            </span>
+            {ghost && (() => {
+              const t = terrainAt(st.terrain, ghost.x, ghost.y);
+              const g = glyphOf(SOLDIER_DATA.find(v => v.id === dragId)?.name ?? '');
+              const fit = t && g && t.structure === g.structure;
+              return <span data-drop-terrain className="rounded-full px-2 py-0.5"
+                style={{ backgroundColor: theme.surfaceContainerHighest, color: theme.onSurfaceVariant }}
+                title="九宫地形主条件 + 字形结构亲和">
+                落点 · {t?.name ?? '—'}{fit ? ` · ${g?.structure}结构亲和` : ''}
+              </span>;
+            })()}
+          </div>
           {st.affixes.length > 0 && <div className="flex flex-wrap gap-1.5">
             {st.affixes.map(id => <span key={id} className="rounded-full border px-2 py-0.5 text-[11px]"
               style={{ borderColor: theme.primary, backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}
@@ -209,7 +240,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           <div
             ref={boardRef}
             className="relative overflow-hidden rounded-2xl border"
-            style={{ height: 'min(56vh, 560px)', aspectRatio: '3 / 4', maxWidth: '100%',
+            style={{ height: 'min(50vh, 520px)', aspectRatio: '3 / 4', maxWidth: '100%',
               backgroundColor: theme.surfaceContainerHighest, borderColor: theme.outlineVariant, touchAction: 'none' }}
             >
             {/* 九宫地形：玩法信息层（纯矩形格 + 名称角标），不是形状库背景装饰 */}
@@ -326,12 +357,15 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); deployAt(id, { x: 0.5, y: 0.78 }, e.currentTarget); }
                   }}
                   onContextMenu={e => e.preventDefault()}
-                  className="flex h-[72px] w-[72px] flex-col items-center justify-center rounded-2xl border transition-all duration-150 active:scale-95 disabled:opacity-40"
+                  className="relative flex h-[72px] w-[72px] flex-col items-center justify-center rounded-2xl border transition-all duration-150 active:scale-95 disabled:opacity-40"
                   style={{ backgroundColor: dragId === id ? theme.primaryContainer : theme.surfaceContainer,
                     borderColor: dragId === id ? theme.primary : theme.outlineVariant, color: theme.onSurface,
                     transform: dragId === id ? 'scale(1.06)' : undefined,
                     boxShadow: dragId === id ? `0 4px 18px ${theme.primaryContainer}` : undefined,
                     touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
+                  <span data-stroke-badge className="absolute right-1 top-1 rounded-full px-1 text-[9px] font-bold"
+                    style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}
+                    title={`${strokesOf(s.name)} 画 · 连续按笔画递增/递减落子可成笔势`}>{strokesOf(s.name)} 画</span>
                   <span className="text-2xl font-black" style={{ fontFamily: ctx.decor.font('glyph') }}>{s.name}</span>
                   <span className="text-[10px] font-mono" style={{ color: theme.onSurfaceVariant }}>{s.manaCost} 蓝</span>
                 </button>

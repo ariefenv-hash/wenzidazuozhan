@@ -55,8 +55,34 @@ export const GLYPH_PROFILES: GlyphProfile[] = [
   { char: '水', strokes: 4, structure: '独体', element: '水', radical: '水', origin: '准也，北方之行，象众水并流' },
 ];
 
+/**
+ * 合体字档案：合字谱的 11 个结果字。
+ * 之前合体字没有字形档案，elementOf 会静默回退「土」，导致合字后
+ * 相克 / 相生 / 地形 / 同旁链全部按错五行结算——这是字理新编的真实缺口。
+ * 单独成表，不并入 GLYPH_PROFILES（后者严格对应 21 个可招募兵种字）。
+ */
+export const FUSION_GLYPHS: GlyphProfile[] = [
+  { char: '明', strokes: 8, structure: '左右', element: '火', radical: '日', origin: '从囧从月，日月相照而明' },
+  { char: '林', strokes: 8, structure: '左右', element: '木', radical: '木', origin: '平土有丛木曰林，二木相并' },
+  { char: '炎', strokes: 8, structure: '上下', element: '火', radical: '火', origin: '火光上也，两火相叠' },
+  { char: '昌', strokes: 8, structure: '上下', element: '火', radical: '日', origin: '美言也，从日从曰' },
+  { char: '沐', strokes: 7, structure: '左右', element: '水', radical: '氵', origin: '濯发也，从水木声' },
+  { char: '江', strokes: 6, structure: '左右', element: '水', radical: '氵', origin: '从水工声，本专指长江' },
+  { char: '杠', strokes: 7, structure: '左右', element: '木', radical: '木', origin: '床前横木也，从木工声' },
+  { char: '杲', strokes: 8, structure: '上下', element: '火', radical: '木', origin: '明也，日在木上' },
+  { char: '杳', strokes: 8, structure: '上下', element: '木', radical: '木', origin: '冥也，日在木下' },
+  { char: '炅', strokes: 8, structure: '上下', element: '火', radical: '火', origin: '见也，从火日，光明之貌' },
+  { char: '朋', strokes: 8, structure: '左右', element: '水', radical: '月', origin: '两月相并，朋本为凤之古文' },
+];
+
 export function glyphOf(char: string): GlyphProfile | undefined {
-  return GLYPH_PROFILES.find(g => g.char === char);
+  return GLYPH_PROFILES.find(g => g.char === char) ?? FUSION_GLYPHS.find(g => g.char === char);
+}
+export function radicalOf(char: string): string {
+  return glyphOf(char)?.radical ?? '';
+}
+export function strokesOf(char: string): number {
+  return glyphOf(char)?.strokes ?? 0;
 }
 export function elementOf(char: string): WuXing {
   return glyphOf(char)?.element ?? '土';
@@ -93,6 +119,100 @@ export const WU_XING_BONUS = {
 export function elementDamageFactor(attackerChar: string, targetChar: string): number {
   return wuXingRelation(elementOf(attackerChar), elementOf(targetChar)) === 'overcome'
     ? WU_XING_BONUS.overcome : 1;
+}
+
+// ── 2b. 偏旁连横 / 相生链长（纯函数，供 combat 与 UI 共读同一口径）───
+/** 同部首相邻链的口径与倍率；链长从 2 起算，逐段递减，封顶避免滚雪球 */
+export const RADICAL_BONUS = {
+  radius: 0.18,
+  perLink: 0.08,
+  maxLinks: 3,
+};
+
+/** 相生链：相邻且五行相生的己方单位连通分量大小（含攻击者自身） */
+export const GENERATE_BONUS = {
+  perLink: 0.08,
+  maxLinks: 3,
+};
+
+export interface ChainNode { char: string; x: number; y: number }
+
+/** 以 attacker 为起点，在 nodes 中做「相邻 + 判定函数」的连通搜索，返回链长与成员字 */
+export function chainFrom(attacker: ChainNode, nodes: ChainNode[],
+  accept: (a: ChainNode, b: ChainNode) => boolean, radius: number): { length: number; chars: string[] } {
+  const seen = new Set<ChainNode>([attacker]);
+  const queue: ChainNode[] = [attacker];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const n of nodes) {
+      if (seen.has(n) || Math.hypot(n.x - cur.x, n.y - cur.y) >= radius) continue;
+      if (!accept(cur, n)) continue;
+      seen.add(n); queue.push(n);
+    }
+  }
+  return { length: seen.size, chars: [...seen].map(n => n.char) };
+}
+
+/** 同部首链：同 radical 才连，链长 ≥2 才有加成 */
+export function radicalChain(attacker: ChainNode, allies: ChainNode[]) {
+  return chainFrom(attacker, allies.filter(n => n !== attacker),
+    (a, b) => radicalOf(a.char) !== '' && radicalOf(a.char) === radicalOf(b.char), RADICAL_BONUS.radius);
+}
+
+/** 相生链：任一方向相生才连（沿用原 adjacentGenerate 语义） */
+export function generateChain(attacker: ChainNode, allies: ChainNode[]) {
+  return chainFrom(attacker, allies.filter(n => n !== attacker),
+    (a, b) => {
+      const ea = elementOf(a.char), eb = elementOf(b.char);
+      return wuXingRelation(ea, eb) === 'generate' || wuXingRelation(eb, ea) === 'generate';
+    }, WU_XING_BONUS.adjacentRadius);
+}
+
+export function chainFactor(length: number, perLink: number, maxLinks: number): number {
+  return 1 + Math.min(Math.max(length - 1, 0), maxLinks) * perLink;
+}
+
+// ── 2c. 笔势（笔画节奏）────────────────────────────────────
+export type TempoDir = 'up' | 'down' | 'flat';
+export interface TempoState {
+  last: number | null;
+  dir: TempoDir;
+  count: number;
+  chains: number;
+}
+
+export const TEMPO_BONUS = {
+  /** 连续同向落子达到此数即成势 */
+  threshold: 3,
+  durationMs: 10000,
+  /** 行笔（笔画递增）：攻速 / 移速；收锋（递减）：攻击 / 暴击 */
+  upAspd: 1.2, upMs: 1.15, downAtk: 1.18, downCrit: 6,
+};
+
+export function emptyTempo(): TempoState {
+  return { last: null, dir: 'flat', count: 0, chains: 0 };
+}
+
+/** 记录一次落子，返回本次是否成势与方向；纯函数，不写状态、不碰 DOM */
+export function advanceTempo(t: TempoState, strokes: number): { formed: boolean; dir: TempoDir; count: number } {
+  if (strokes <= 0) return { formed: false, dir: t.dir, count: t.count };
+  if (t.last === null) {
+    t.last = strokes; t.dir = 'flat'; t.count = 1;
+    return { formed: false, dir: 'flat', count: 1 };
+  }
+  // 同画为「叠笔」，打断节奏但不倒扣
+  const dir: TempoDir = strokes > t.last ? 'up' : strokes < t.last ? 'down' : 'flat';
+  t.last = strokes;
+  if (dir === 'flat') { t.dir = 'flat'; t.count = 1; return { formed: false, dir, count: 1 }; }
+  // count 表示当前同向链上的字数：方向改变时，新链已含「上一字 + 这一字」两字
+  t.count = t.dir === dir ? t.count + 1 : 2;
+  t.dir = dir;
+  if (t.count >= TEMPO_BONUS.threshold) {
+    t.chains += 1;
+    t.count = 1;
+    return { formed: true, dir, count: TEMPO_BONUS.threshold };
+  }
+  return { formed: false, dir, count: t.count };
 }
 
 // ── 3. 合字谱（真实构字：会意 / 形声 / 同文 / 有序）──────────
@@ -145,17 +265,22 @@ export interface TerrainDef {
   element?: WuXing;
   /** 兵种类型限定：仅该类字受益（高地：远程） */
   unitType?: '近战' | '远程' | '中远程' | '辅助';
+  /** 字形结构亲和：主条件已满足时，结构对上再给一小档加成（不替代主条件） */
+  structure?: GlyphStructure;
   bonus: { atk?: number; aspd?: number; range?: number; ms?: number; critRate?: number; damageReduce?: number };
 }
 
+/** 结构亲和只在主条件已生效后叠加，且幅度刻意小于主加成 */
+export const STRUCTURE_BONUS = { atk: 1.06 };
+
 /** 全部是瞬时量（不写 maxHp / 不写状态），零副作用，可纯函数复核 */
 export const TERRAINS: TerrainDef[] = [
-  { id: 'mochi', name: '墨池', desc: '水属字在此攻速 +25%', element: '水', bonus: { aspd: 1.25 } },
-  { id: 'zhujian', name: '竹简', desc: '木属字在此减伤 +12%', element: '木', bonus: { damageReduce: 0.12 } },
-  { id: 'fenghuo', name: '烽火', desc: '火属字在此攻击 +22%', element: '火', bonus: { atk: 1.22 } },
-  { id: 'jinshi', name: '金石', desc: '金属字在此暴击率 +10', element: '金', bonus: { critRate: 10 } },
-  { id: 'shapan', name: '沙盘', desc: '土属字在此移速 +30%', element: '土', bonus: { ms: 1.3 } },
-  { id: 'gaodi', name: '高地', desc: '远程字在此射程 +30%', unitType: '远程', bonus: { range: 1.3 } },
+  { id: 'mochi', name: '墨池', desc: '水属字在此攻速 +25%', element: '水', structure: '左右', bonus: { aspd: 1.25 } },
+  { id: 'zhujian', name: '竹简', desc: '木属字在此减伤 +12%', element: '木', structure: '上下', bonus: { damageReduce: 0.12 } },
+  { id: 'fenghuo', name: '烽火', desc: '火属字在此攻击 +22%', element: '火', structure: '半包围', bonus: { atk: 1.22 } },
+  { id: 'jinshi', name: '金石', desc: '金属字在此暴击率 +10', element: '金', structure: '全包围', bonus: { critRate: 10 } },
+  { id: 'shapan', name: '沙盘', desc: '土属字在此移速 +30%', element: '土', structure: '独体', bonus: { ms: 1.3 } },
+  { id: 'gaodi', name: '高地', desc: '远程字在此射程 +30%', unitType: '远程', structure: '品字', bonus: { range: 1.3 } },
 ];
 
 export interface TerrainCell { col: number; row: number; id: TerrainId }
@@ -191,6 +316,10 @@ export function terrainBonusFor(cells: TerrainCell[], x: number, y: number,
   if (!t) return {};
   if (t.element && elementOf(char) !== t.element) return {};
   if (t.unitType && unitType !== t.unitType) return {};
+  const g = glyphOf(char);
+  if (t.structure && g?.structure === t.structure) {
+    return { ...t.bonus, atk: (t.bonus.atk ?? 1) * STRUCTURE_BONUS.atk };
+  }
   return t.bonus;
 }
 
@@ -209,4 +338,10 @@ export interface InnovationStats {
   terrainsSeen: TerrainId[];
   /** 触发过五行相克 */
   elementalStrikes: number;
+  /** 最长同旁链（偏旁连横） */
+  radicalBest: number;
+  /** 最长相生链 */
+  generateBest: number;
+  /** 累计成势次数（笔势） */
+  tempoChains: number;
 }

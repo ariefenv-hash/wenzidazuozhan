@@ -226,6 +226,28 @@ export const BattleFxLayer: React.FC<Props> = ({ effects, now, theme, numericFon
         {f.text} ×1.18
       </span>;
 
+      // ── 偏旁连横：同旁链短标签（真实战报驱动） ──
+      if (f.kind === 'radical') return <span key={f.id} data-fx={f.kind} data-fx-id={f.id} style={{ ...at(f.x1, f.y1),
+        padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap',
+        backgroundColor: theme.secondaryContainer, color: theme.onSecondaryContainer,
+        border: `1px solid ${theme.secondary}`,
+        fontFamily: sealFont, fontSize: 11, fontWeight: 700,
+        opacity: p < 0.15 ? p / 0.15 : 1 - Math.max(0, (p - 0.65) / 0.35),
+        transform: `translate(-50%,-50%) translateY(${-p * 12}px)` }}>
+        {f.text}
+      </span>;
+
+      // ── 笔势成势：棋盘上部横幅，与连斩横幅同族但用三级容器区分 ──
+      if (f.kind === 'tempo') return <span key={f.id} data-fx={f.kind} data-fx-id={f.id} style={{ ...at(f.x1, f.y1),
+        padding: '5px 14px', borderRadius: 999, whiteSpace: 'nowrap',
+        backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer,
+        border: `1px solid ${theme.tertiary}`, boxShadow: `0 4px 18px ${theme.tertiaryContainer}`,
+        fontFamily: displayFont ?? sealFont, fontSize: 15, fontWeight: 800,
+        opacity: p < 0.15 ? p / 0.15 : 1 - Math.max(0, (p - 0.7) / 0.3),
+        transform: `translate(-50%,-50%) translateY(${-easeOut(p) * 16}px) scale(${0.86 + easeOut(Math.min(p * 3, 1)) * 0.14})` }}>
+        {f.text}
+      </span>;
+
       // ── 伤害飘字（数值来自同帧真实战报） ──
       if (f.kind === 'dmg') return <span key={f.id} data-fx={f.kind} data-fx-id={f.id} style={{ ...base,
         left: `${f.x1 * 100}%`, top: `${f.y1 * 100}%`,

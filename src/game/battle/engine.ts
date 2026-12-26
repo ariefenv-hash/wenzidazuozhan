@@ -20,6 +20,7 @@ import {
 import { BattleState, Unit } from './types';
 import {
   FUSION_SCALE, findFusion, rollTerrainLayout, terrainSummary, TerrainId,
+  emptyTempo, advanceTempo, TEMPO_BONUS, strokesOf, glyphOf,
 } from '../innovation';
 
 export type BattleMode = 'campaign' | 'trial' | 'arena' | 'ascend';
@@ -71,7 +72,8 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     enemyModifiers: enemyMods,
     affixes: affixList.map(a => a.id),
     rules,
-    metrics: { damage: 0, kills: 0, deployed: 0, tactics: 0, byUnit: {}, elementalStrikes: 0, combo: 0, maxCombo: 0 },
+    metrics: { damage: 0, kills: 0, deployed: 0, tactics: 0, byUnit: {}, elementalStrikes: 0,
+      combo: 0, maxCombo: 0, radicalBest: 0, generateBest: 0, tempoChains: 0 },
     difficulty: game.settings.difficulty,
     activeEvent: null,
     timedBuffs: [],
@@ -83,6 +85,7 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     terrain,
     terrainShift: 0,
     fusionCount: 0,
+    tempo: emptyTempo(),
   };
 }
 
@@ -93,6 +96,17 @@ export function deployById(state: BattleState, id: number, x: number, y: number)
   state.mana -= s.manaCost;
   const unit = createUnit(s, x, y, 'player', state);
   state.units.push(unit);
+  // 笔势：只按「落子笔画数」推进节奏，上场触发技 / 增援战术不计入
+  const tempo = advanceTempo(state.tempo, strokesOf(unit.char));
+  if (tempo.formed) {
+    const kind = tempo.dir === 'up' ? 'tempo-up' : 'tempo-down';
+    state.timedBuffs.push({ kind, remainingMs: TEMPO_BONUS.durationMs, team: 'player' });
+    state.metrics.tempoChains += 1;
+    const eff = tempo.dir === 'up' ? '全军攻速 +20%、移速 +15%' : '全军攻击 +18%、暴击率 +6';
+    state.log.unshift(`笔势 · ${tempo.dir === 'up' ? '行笔' : '收锋'} ×${TEMPO_BONUS.threshold} 成势：${eff}（10 秒）`);
+  } else if (tempo.count >= 2) {
+    state.log.unshift(`笔势 · ${tempo.dir === 'up' ? '行笔' : '收锋'} ${tempo.count}/${TEMPO_BONUS.threshold}（${unit.char} ${strokesOf(unit.char)} 画）`);
+  }
   // 上场触发型技能：同样遵守 skillUnlockLevel 门槛
   const skillReady = s.skillUnlockLevel === null || s.level >= s.skillUnlockLevel;
   if (skillReady && s.skill === '指挥') {
@@ -165,13 +179,18 @@ export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnTy
   const mine = state.units.filter(u => u.alive && u.team === 'player' && !u.fused);
   type Recipe = NonNullable<ReturnType<typeof findFusion>>;
   let found: { pair: [Unit, Unit]; recipe: Recipe } | null = null;
-  outer:
+  let bestScore = -Infinity;
+  // 全组合评分取最优：有序配方优先、合体字笔画更复杂优先、两字更近优先。
+  // 原先「取第一对」会让合字谱的多数配方永远轮不到，这里把 11 式真正盘活。
   for (let i = 0; i < mine.length; i++) {
     for (let j = i + 1; j < mine.length; j++) {
       const a = mine[i], b = mine[j];
       const left = a.x <= b.x ? a : b, right = a.x <= b.x ? b : a;
       const r = findFusion(left.char, right.char);
-      if (r) { found = { pair: [left, right], recipe: r }; break outer; }
+      if (!r) continue;
+      const score = (r.ordered ? 2 : 0) + (glyphOf(r.result)?.strokes ?? 0) / 10
+        + (1 - Math.hypot(a.x - b.x, a.y - b.y));
+      if (score > bestScore) { bestScore = score; found = { pair: [left, right], recipe: r }; }
     }
   }
   const picked = found?.pair ?? null;
@@ -328,6 +347,10 @@ export function finishBattle(state: BattleState) {
   }
 
   game.innovation.elementalStrikes += state.metrics.elementalStrikes;
+  const iv = game.innovation;
+  iv.radicalBest = Math.max(iv.radicalBest ?? 0, state.metrics.radicalBest);
+  iv.generateBest = Math.max(iv.generateBest ?? 0, state.metrics.generateBest);
+  iv.tempoChains = (iv.tempoChains ?? 0) + state.metrics.tempoChains;
   // 词缀阅历 / MVP 伤害写入档案（供拓展成就与图鉴展示）
   for (const id of state.affixes) if (!game.affixesSeen.includes(id)) game.affixesSeen.push(id);
   const byUnit = state.metrics.byUnit;
@@ -361,6 +384,9 @@ export function achievementContext(): AchievementContext {
     fusions: game.innovation.fusions,
     terrainsSeen: game.innovation.terrainsSeen.length,
     elementalStrikes: game.innovation.elementalStrikes,
+    radicalBest: game.innovation.radicalBest ?? 0,
+    generateBest: game.innovation.generateBest ?? 0,
+    tempoChains: game.innovation.tempoChains ?? 0,
   };
 }
 

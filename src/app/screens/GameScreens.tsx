@@ -26,6 +26,7 @@ import { playScene } from '../motion';
 import {
   GLYPH_PROFILES, WU_XING, FUSION_RECIPES, TERRAINS, TERRAIN_GRID,
   rollTerrainLayout, terrainSummary, wuXingRelation,
+  FUSION_GLYPHS, RADICAL_BONUS, GENERATE_BONUS, TEMPO_BONUS, STRUCTURE_BONUS,
 } from '../../game/innovation';
 
 // ── 共享壳（仅组合 Tailwind 原子类 + theme tokens，不定义任何 CSS 规则）──
@@ -137,6 +138,9 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             </div>
             <p className="text-xs" style={{ color: theme.onSurfaceVariant }}>
               {TERRAIN_GRID}×{TERRAIN_GRID} 格，字落入对应地形才生效；本关含 {terrainSummary(rollTerrainLayout(lvl, 'campaign'))}。
+            </p>
+            <p className="mt-1.5 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+              落子按笔画连续递增 / 递减 {TEMPO_BONUS.threshold} 次成笔势；同部首的字相邻连横可叠伤害。手牌角标即笔画数。
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -474,7 +478,8 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             <div className="mb-2 text-sm font-bold">五行相生相克</div>
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
               相生：木→火→土→金→水→木；相克：木→土→水→火→金→木。
-              克对方字时伤害 ×1.18，相邻友军成相生链时 ×1.08，题铭期间 ×1.2。
+              克对方字时伤害 ×1.18；相生链按链长逐段叠加（每多一字
+              +{Math.round(GENERATE_BONUS.perLink * 100)}%，最多 {GENERATE_BONUS.maxLinks} 段），题铭期间相生链再 ×1.2。
             </div>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {WU_XING.map(a => <Chip key={a} theme={theme} title={WU_XING.map(b => `${a}${wuXingRelation(a, b) === 'overcome' ? '克' : wuXingRelation(a, b) === 'generate' ? '生' : '·'}${b}`).join('  ')}>{a}</Chip>)}
@@ -486,6 +491,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
               style={{ color: theme.onSurfaceVariant }}>{t.name}：{t.desc}</div>)}</div>
             <div className="mt-2 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
               同关稳定伪随机；「地貌迁移」事件重排；落入对应格的字才吃到瞬时加成（不改血量上限）。
+              主条件满足且字形结构对上该地形的亲和结构时，攻击再 ×{STRUCTURE_BONUS.atk}。
             </div>
           </div>
         </div>
@@ -499,6 +505,37 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           <p className="mt-2 text-xs" style={{ color: theme.onSurfaceVariant }}>
             用「合字」战术把场上两字合成合体字（带「合文」技能）；无可合配方时改为「拆字为锋」全军攻速 +25%。
           </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 text-sm font-bold">偏旁连横</div>
+            <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              同部首的己方字在 {RADICAL_BONUS.radius} 半径内连成链，每多一字伤害
+              +{Math.round(RADICAL_BONUS.perLink * 100)}%（最多 {RADICAL_BONUS.maxLinks} 段）。
+              战报标「同旁×N」，战斗屏 HUD 实时显示最长链。
+            </div>
+          </div>
+          <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 text-sm font-bold">笔势 · 笔画节奏</div>
+            <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              按笔画数连续递增（行笔）或递减（收锋）落子 {TEMPO_BONUS.threshold} 次即成势，同画为叠笔打断。
+              行笔给全军攻速 ×{TEMPO_BONUS.upAspd}、移速 ×{TEMPO_BONUS.upMs}；
+              收锋给攻击 ×{TEMPO_BONUS.downAtk}、暴击率 +{TEMPO_BONUS.downCrit}，持续 10 秒。
+              手牌角标显示笔画数。
+            </div>
+          </div>
+          <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 text-sm font-bold">合体字档案 {FUSION_GLYPHS.length} 字</div>
+            <div className="flex flex-wrap gap-1">
+              {FUSION_GLYPHS.map(g => <Chip key={g.char} theme={theme}
+                title={`${g.strokes} 画 · ${g.structure} · ${g.element} · 部首 ${g.radical}；${g.origin}`}>
+                {g.char}</Chip>)}
+            </div>
+            <div className="mt-2 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+              合体字有自己的五行 / 结构 / 部首，同样参与相克、相生链、地形与同旁链；
+              此前会静默回退「土」，现已补齐。
+            </div>
+          </div>
         </div>
         <div>
           <div className="mb-2 text-sm font-bold">字形档案 {GLYPH_PROFILES.length} 字</div>
@@ -518,7 +555,9 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           <div className="mt-1 text-xs" style={{ color: theme.onTertiaryContainer }}>
             累计合字 {snap.innovation?.fusions ?? 0} 次 · 合体字 {snap.innovation?.fusionChars?.join('、') || '尚未合字'} ·
             地形阅历 {(snap.innovation?.terrainsSeen ?? []).length}/{TERRAINS.length} ·
-            相克触发 {snap.innovation?.elementalStrikes ?? 0} 次
+            相克触发 {snap.innovation?.elementalStrikes ?? 0} 次 ·
+            最长同旁 {snap.innovation?.radicalBest ?? 0} 字 / 相生 {snap.innovation?.generateBest ?? 0} 字 ·
+            成势 {snap.innovation?.tempoChains ?? 0} 次
           </div>
         </div>
       </Panel>

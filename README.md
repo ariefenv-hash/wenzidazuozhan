@@ -480,6 +480,9 @@ Tailwind `transition-*` 原子类，选中态与按压态有了连续感。
 `node docs/verify-battle-fx.mjs`（战斗特效专项 36 项，10 种形态全实测）·
 `node docs/verify-decor-fonts.mjs`（字体装点专项 36 项，含 CDN 可用/全拦双路）·
 `node docs/verify-ui-round.mjs`（UI/主题/拖拽专项）·
+`node docs/verify-mechanics-depth.mjs`（机制深耕浏览器专项 32 项）·
+`node scripts/logic-check-depth.cjs`（机制深耕逻辑单测 37 项）·
+`node docs/verify-adaptive-layout.mjs`（自适应排版专项 150 项）·
 `tsc --noEmit` 0 错误 · `eslint --max-warnings=0` 0 · `vite build` 成功
 （首屏 439.15 kB + 图鉴按需 306.25 kB JS，46.50 kB CSS；无 >500 kB 警告）· `drop-in/verify.mjs` 全绿。
 
@@ -505,6 +508,6 @@ src/
 ├── app/            App.tsx（主题+路由+AmbientBackdrop）/ ComponentAtlas.tsx / screens/*
 └── index.css       仅 @import "tailwindcss" + dark variant + @theme 字体映射
 public/wallpapers/  实验田 gh-pages 真源 3 张
-docs/               版本核验与全量核查报告 + 截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs / verify-battle-fx.mjs / verify-motion-fx.mjs
-scripts/            拓展逻辑层单测 logic-check.cjs
+docs/               核查报告 + 截图证据 + 8 份 verify-*.mjs 专项脚本
+scripts/            logic-check.cjs / logic-check-innovation.cjs / logic-check-depth.cjs
 ```

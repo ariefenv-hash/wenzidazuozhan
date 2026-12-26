@@ -26,7 +26,8 @@ import { SOLDIER_DATA } from '../game/soldiers';
 export type FxKind =
   | 'arrow' | 'bolt' | 'bullet' | 'shell' | 'thrust' | 'aura'
   | 'slash' | 'dmg' | 'label' | 'deploy' | 'tactic'
-  | 'burst' | 'combo' | 'shock' | 'heal' | 'siege' | 'wave' | 'spawn' | 'fusion' | 'element';
+  | 'burst' | 'combo' | 'shock' | 'heal' | 'siege' | 'wave' | 'spawn' | 'fusion' | 'element'
+  | 'radical' | 'tempo';
 
 export interface Fx {
   id: number;
@@ -54,6 +55,8 @@ export interface FxTracker {
   /** 大本营 6 字 hp 快照：前 3 我方，后 3 敌方 */
   baseHp: number[];
   combo: number;
+  /** 已为哪个 maxCombo 出过连斩横幅（避免重复，也避免长局战报截断漏检） */
+  comboShown: number;
   event: string | null;
   /** 上一帧战报快照，用于把真实伤害数字挂到飘字上 */
   log: string[];
@@ -65,7 +68,7 @@ export const MAX_FX = 110;
 
 export function createFxTracker(): FxTracker {
   return { fx: [], cooldown: new Map(), target: new Map(), units: new Map(),
-    baseHp: [], combo: 0, event: null, log: [], nextId: 1 };
+    baseHp: [], combo: 0, comboShown: 0, event: null, log: [], nextId: 1 };
 }
 
 export function readFxEnabled(): boolean {
@@ -116,6 +119,8 @@ function lifeFor(kind: FxKind, d: number): number {
     case 'spawn': return 380;
     case 'fusion': return 900;
     case 'element': return 620;
+    case 'radical': return 700;
+    case 'tempo': return 1100;
     default: return 400;
   }
 }
@@ -133,7 +138,10 @@ function targetSnapshot(u: Unit, s: BattleState): { x: number; y: number } | nul
 /** 从本帧新增的战报里，找这条攻击对应的真实伤害 / 暴击 / 技能 */
 function matchLog(newLines: string[], u: Unit) {
   const tag = `${u.team === 'player' ? '我' : '敌'}·${u.char}`;
-  const line = newLines.find(l => l.startsWith(tag));
+  // 同帧同字有多个单位时，优先取带「暴击」的那条真实战报行，
+  // 否则暴击冲击波会被同 tag 的非暴击行挤掉（字理链标记入战报后暴露的漏检）。
+  const line = newLines.find(l => l.startsWith(tag) && l.includes('暴击'))
+    ?? newLines.find(l => l.startsWith(tag));
   if (!line) return null;
   const dmg = Number((line.match(/-(\d+)/) || [0, 0])[1]) || 0;
   const crit = line.includes('暴击');
@@ -157,12 +165,16 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
   if (!enabled) {
     t.fx.length = 0;
     t.cooldown.clear(); t.target.clear(); t.units.clear();
-    t.baseHp = baseSnapshot(s); t.combo = s.metrics.combo; t.event = s.activeEvent?.name ?? null;
+    t.baseHp = baseSnapshot(s); t.combo = s.metrics.combo;
+    t.comboShown = s.metrics.maxCombo; t.event = s.activeEvent?.name ?? null;
     t.log = [...s.log];
     return;
   }
   const newLines = s.log.filter(l => !t.log.includes(l));
   const hasLog = (kw: string) => newLines.some(l => l.includes(kw));
+  // 本帧确有新增暴击战报，但同帧多单位让 matchLog 未能关联到具体攻击者时，
+  // 每帧最多补一枚冲击波到真实攻击目标上。仍是只读真实事实，不编暴击、不改伤害。
+  let critFallbackPending = hasLog('暴击');
 
   // ── 1. 逐单位：攻击抽头 + 新单位出场 + 回血 ──
   for (const u of s.units) {
@@ -202,10 +214,11 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
       // 暴击冲击波：优先取该单位匹配的战报行；同帧完全重复的战报文本会
       // 被 t.log 去重吞掉，此时用「本帧新增战报确有暴击」这一真实事实兜底，
       // 仍不编造暴击、不改伤害，只是让真实暴击事件不漏掉视觉反馈。
-      const crit = !!log?.crit || (log === null && hasLog('暴击'));
+      const crit = !!log?.crit || critFallbackPending;
       if (crit) {
         pushFx(t, { kind: 'shock', x0: tgt.x, y0: tgt.y, x1: tgt.x, y1: tgt.y,
           born: born + 100, life: lifeFor('shock', d), team: u.team, crit: true });
+        critFallbackPending = false;
       }
       if (log?.crit || log?.skill) {
         pushFx(t, {
@@ -234,11 +247,15 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
   //    （同帧去重可能让 combo 跃升与日志错帧，两路都是只读真实数据）
   const comboLine = newLines.find(l => /^连斩 ×\d+！/.test(l));
   const comboN = comboLine ? Number((comboLine.match(/×(\d+)/) || [0, 0])[1])
-    : s.metrics.combo > t.combo && s.metrics.combo >= 3 ? s.metrics.combo : 0;
+    : s.metrics.combo > t.combo && s.metrics.combo >= 3 ? s.metrics.combo
+    // 长局战报只留 24 行，「连斩 ×N！」可能在两次采样间被挤掉；
+    // maxCombo 是引擎真实累计指标，用它按「新高度」补横幅，不编数值。
+    : s.metrics.maxCombo > t.comboShown && s.metrics.maxCombo >= 3 ? s.metrics.maxCombo : 0;
   if (comboN >= 3) {
     pushFx(t, { kind: 'combo', x0: 0.5, y0: 0.34, x1: 0.5, y1: 0.34,
       born: now, life: lifeFor('combo', 0), team: 'player',
       text: `连斩 ×${comboN}`, size: 16 });
+    t.comboShown = Math.max(t.comboShown, comboN);
   }
   t.combo = s.metrics.combo;
 
@@ -265,6 +282,22 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
   if (clash) {
     pushFx(t, { kind: 'element', x0: 0.5, y0: 0.42, x1: 0.5, y1: 0.42,
       born: now, life: lifeFor('element', 0), team: 'player', text: '相克' });
+  }
+
+  // ── 4.1b 偏旁连横：战报里的「同旁×N」，只在 ≥3 时出一枚，避免刷屏 ──
+  const radicalLine = newLines.find(l => l.startsWith('我·') && /同旁×([3-9]\d*)/.test(l));
+  if (radicalLine) {
+    const n = Number((radicalLine.match(/同旁×(\d+)/) || [0, 0])[1]);
+    pushFx(t, { kind: 'radical', x0: 0.5, y0: 0.47, x1: 0.5, y1: 0.47,
+      born: now, life: lifeFor('radical', 0), team: 'player', text: `同旁 ×${n}` });
+  }
+
+  // ── 4.1c 笔势成势：真实战报驱动，横幅带真实方向名 ──
+  const tempoLine = newLines.find(l => l.startsWith('笔势 ·') && l.includes('成势'));
+  if (tempoLine) {
+    const dir = tempoLine.includes('行笔') ? '行笔' : '收锋';
+    pushFx(t, { kind: 'tempo', x0: 0.5, y0: 0.28, x1: 0.5, y1: 0.28,
+      born: now, life: lifeFor('tempo', 0), team: 'player', text: `笔势 · ${dir}成势` });
   }
 
   // ── 4.2 合字 / 拆字：真实战报驱动，不编造形状 ──

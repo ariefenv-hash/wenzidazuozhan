@@ -169,6 +169,9 @@ export interface AchievementContext {
   fusions: number;
   terrainsSeen: number;
   elementalStrikes: number;
+  radicalBest: number;
+  generateBest: number;
+  tempoChains: number;
 }
 
 export const ACHIEVEMENTS: Achievement[] = [
@@ -186,6 +189,11 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'fusion-master', name: '仓颉遗法', desc: '累计合字 8 次', check: s => s.fusions >= 8 },
   { id: 'terrain-walker', name: '九宫行者', desc: '见过全部 6 种九宫地形', check: s => s.terrainsSeen >= 6 },
   { id: 'elemental', name: '五行相克', desc: '触发 50 次字理相克', check: s => s.elementalStrikes >= 50 },
+  { id: 'first-radical', name: '同旁三连', desc: '凑出 3 字同部首相邻链', check: s => s.radicalBest >= 3 },
+  { id: 'radical-four', name: '偏旁连横', desc: '凑出 4 字同部首相邻链', check: s => s.radicalBest >= 4 },
+  { id: 'generate-three', name: '相生不绝', desc: '凑出 3 字五行相生链', check: s => s.generateBest >= 3 },
+  { id: 'first-tempo', name: '落笔成势', desc: '第一次按笔画节奏成势', check: s => s.tempoChains >= 1 },
+  { id: 'tempo-master', name: '笔走龙蛇', desc: '累计成势 8 次', check: s => s.tempoChains >= 8 },
 ];
 
 // ── 商店 ────────────────────────────────────────────────────

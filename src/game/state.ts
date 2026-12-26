@@ -96,7 +96,8 @@ export function createInitialState(): GameState {
     recruits: 0,
     affixesSeen: [],
     lastMvpDamage: 0,
-    innovation: { fusions: 0, fusionChars: [], terrainsSeen: [] as TerrainId[], elementalStrikes: 0 },
+    innovation: { fusions: 0, fusionChars: [], terrainsSeen: [] as TerrainId[],
+      elementalStrikes: 0, radicalBest: 0, generateBest: 0, tempoChains: 0 },
   };
 }
 
