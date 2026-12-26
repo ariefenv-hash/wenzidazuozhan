@@ -16,6 +16,8 @@ import { BattleState } from '../../game/battle/types';
 import { saveGame } from '../../game/storage';
 import { affixView } from '../../game/battle/engine';
 import { Panel, RButton, Title } from './GameScreens';
+import { BattleFxLayer } from '../BattleFxLayer';
+import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, FX_LS_KEY } from '../battleFx';
 
 export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const { theme } = ctx;
@@ -31,10 +33,15 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const [dropValid, setDropValid] = useState(false);
   const [resultShown, setResultShown] = useState(false);
   const rafRef = useRef<number | null>(null);
+  // 特效追踪器：纯观察式抽头，挂在战斗引擎既有的那一条 rAF 上，不新增循环
+  const fxRef = useRef(createFxTracker());
+  const fxEnabledRef = useRef(ctx.fxEnabled && !snap.settings.reduceMotion);
+  fxEnabledRef.current = ctx.fxEnabled && !snap.settings.reduceMotion;
 
   useEffect(() => {
     const st = initBattleState(ctx.battleMode as BattleMode, ctx.battleLevel);
     ref.current = st;
+    fxRef.current = createFxTracker(); // 换关卡 / 换模式时清掉上一场残留特效
     setResultShown(false);
     let last = performance.now();
     const loop = (now: number) => {
@@ -43,6 +50,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
       const dt = (now - last) / 1000;
       last = now;
       if (!s.gameOver) stepBattle(s, dt * game.settings.battleSpeed);
+      sampleBattleFx(fxRef.current, s, now, fxEnabledRef.current);
       setFrame(f => f + 1);
       rafRef.current = requestAnimationFrame(loop);
     };
@@ -104,8 +112,10 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
       // 轻点也落子：移动端不必精准拖到半区，落在默认我方半区中心即可
       const target = !d.moved ? { x: 0.5, y: 0.78 }
         : n && n.x >= 0 && n.x <= 1 && n.y >= 0 && n.y <= 1 ? n : null;
-      if (state && target && !deployById(state, d.id, target.x, target.y)) {
-        ctx.toast('蓝量不足，或只能在我方半区（下方）部署');
+      if (state && target) {
+        if (deployById(state, d.id, target.x, target.y)) {
+          spawnDeployFx(fxRef.current, target.x, target.y, performance.now());
+        } else ctx.toast('蓝量不足，或只能在我方半区（下方）部署');
       }
       endDrag();
     };
@@ -222,6 +232,9 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                 {SOLDIER_DATA.find(v => v.id === dragId)?.name}
               </div>
             )}
+          {/* 战斗特效层：真实攻击的可视化，pointer-events-none 不拦拖拽 */}
+          <BattleFxLayer effects={fxRef.current.fx} now={performance.now()} theme={theme}
+            numericFont={ctx.decor.font('numeric')} sealFont={ctx.decor.font('seal')} />
           </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -267,7 +280,10 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           <div className="text-sm font-bold">战术指令</div>
           <div className="grid grid-cols-2 gap-2">
             {TACTICS.map(t => <AospRippleSurface color={ctx.rippleColor} key={t.id} className="rounded-2xl">
-              <button type="button" onClick={() => { if (!applyTactic(st, t.id)) ctx.toast('蓝量不足'); }}
+              <button type="button" onClick={() => {
+                if (!applyTactic(st, t.id)) ctx.toast('蓝量不足');
+                else spawnTacticFx(fxRef.current, performance.now());
+              }}
                 className="w-full rounded-2xl border p-2 text-left"
                 style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
                 <div className="text-xs font-bold">{t.name} · {t.cost} 蓝</div>

@@ -34,6 +34,7 @@ import { GameScreens } from './screens/GameScreens';
 import { ExpansionScreen } from './screens/ExpansionScreens';
 import { BattleScreen } from './screens/BattleScreen';
 import { useDecorFonts, DecorApi, DECOR_MIXES } from './decorFonts';
+import { readFxEnabled, FX_LS_KEY } from './battleFx';
 const ComponentAtlas = lazy(() => import('./ComponentAtlas').then(m => ({ default: m.ComponentAtlas })));
 
 export type Route = 'start' | 'troops' | 'battle' | 'hq' | 'shop' | 'trial' | 'arena'
@@ -56,6 +57,9 @@ export interface AppCtx {
   rippleColor: RippleColorRGBA;
   /** 装饰字体装点（条件式在线字体，未就绪自动回退） */
   decor: DecorApi;
+  /** 战斗特效开关（与「减少动效」联动） */
+  fxEnabled: boolean;
+  setFxEnabled: (v: boolean) => void;
 }
 
 const NAV: { id: Route; label: string; icon: ReactNode; group: 'main' | 'progress' | 'system' }[] = [
@@ -93,6 +97,11 @@ export default function App() {
   const [battleLevel, setBattleLevel] = useState(1);
   const snap = useSyncExternalStore(subscribe, getSnapshot);
   const decor = useDecorFonts();
+  const [fxEnabled, setFxEnabledState] = useState<boolean>(readFxEnabled);
+  const setFxEnabled = (v: boolean) => {
+    setFxEnabledState(v);
+    try { localStorage.setItem(FX_LS_KEY, v ? 'on' : 'off'); } catch { /* 忽略 */ }
+  };
 
   useEffect(() => { loadGame(); refreshBountiesIfNeeded(); notify(); checkAchievements(); }, []);
 
@@ -141,7 +150,7 @@ export default function App() {
 
   const ctx: AppCtx = {
     theme, isDark, config, setConfig, go, toast, battleMode, setBattleMode,
-    battleLevel, setBattleLevel, telemetry, setTelemetry, rippleColor, decor,
+    battleLevel, setBattleLevel, telemetry, setTelemetry, rippleColor, decor, fxEnabled, setFxEnabled,
   };
 
   const switchProps = {

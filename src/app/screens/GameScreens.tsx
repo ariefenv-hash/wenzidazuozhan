@@ -492,6 +492,26 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
         </Panel>
       </div>
 
+      {/* 战斗特效：发箭等真实攻击的可视化；与「减少动效」联动 */}
+      <Panel theme={theme} className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-lg font-bold" style={{ fontFamily: ctx.decor.font('display') }}>战斗特效</div>
+            <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              发箭 / 法术弹 / 炮弹 / 斩击 / 伤害飘字 / 落字与战术光环
+            </div>
+          </div>
+          <AospExpressiveSwitch checked={ctx.fxEnabled && !snap.settings.reduceMotion}
+            onChange={v => ctx.setFxEnabled(v)} ariaLabel="战斗特效开关" showIcons {...sp} />
+        </div>
+        <p className="text-sm" style={{ color: theme.onSurfaceVariant }}>
+          特效只把引擎里已经结算的攻击画出来，不改伤害与时序；箭矢按弓、法杖、枪、重炮等兵种分流，
+          命中环与飘字取自同帧真实战报，暴击与技能另有短标签。颜色跟随当前明暗与配色方案，
+          特效层不拦拖拽。开启「减少动效」时自动全关。
+        </p>
+        <RButton theme={theme} onClick={() => ctx.go('battle')}>进入战场看效果</RButton>
+      </Panel>
+
       {/* 字体装点：文字游戏专属，3 套混搭 + 关闭；未就绪字体自动回退系统栈 */}
       <Panel theme={theme} className="space-y-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

@@ -219,6 +219,56 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 **零自造 CSS 规则**：`@font-face` 全由官方样式表提供，宿主页只用内联 `fontFamily` 消费；
 `src/drop-in/` 44 文件逐位未改。
 
+## 战斗特效：发箭等（观察式，不改逻辑层）
+
+> 用户口径「加特效，比如发箭等」。文字游戏的战场本来只有圆点汉字在瞬移，
+> 攻击是 `stepBattle` 里**瞬时结算**的，引擎没有投射物实体。本轮加的是
+> **真实攻击的可视化**，不是另造一套会改伤害/时序的模拟。
+
+### 怎么知道「这一帧真的有人发箭了」
+
+`src/app/battleFx.ts` 在渲染层挂在**战斗引擎既有那一条 rAF** 上，纯观察：
+
+- `attackCooldown` 由 ≤0 跃迁到 >0 == 本帧发生一次真实攻击（`moveUnit` 的结算特征）；
+- 目标坐标取**上一帧缓存**的 `targetUnit / targetWall / targetBaseIndex` 快照
+  （攻击结算可能当场清空目标字段，故必须用快照）；
+- 伤害数字 / 暴击 / 技能名从**同帧新增的战报行**里按 `我·兵` / `敌·兵` 前缀匹配，
+  不编数值；暴击与技能另有短标签（用装饰字体的「印章」角色）。
+
+**不改 `src/game/` 任何一行，不改 `src/drop-in/` 44 文件；不新增 rAF、不定义 CSS
+规则 / keyframes / Canvas**——推进用 `performance.now()`，渲染全是内联 style 的
+`transform / opacity / boxShadow`，外加一层 `viewBox="0 0 100 100"` 的 SVG 箭道线
+（`non-scaling-stroke`）。
+
+### 10 种形态，按兵种武器分流
+
+| 形态 | 兵种（武器） | 表现 |
+|---|---|---|
+| 发箭 `arrow` | 弓（w-gong） | 32px 箭杆 + 三角箭头 + 两点拖尾 + 出膛闪光 + 命中环 |
+| 法术弹 `bolt` | 营 / 咒 / 相（w-fazhang） | 光晕圆点 + 拖尾 + 命中环 |
+| 枪弹 `bullet` | 司（w-qiang） | 小弹丸 + 短拖尾 |
+| 炮弹 `shell` | 炮（w-chui，远程） | 大光晕 + 52px 冲击环 |
+| 突刺 `thrust` | 奴 / 旗（w-mao） | 短矛光条 |
+| 柔光 `aura` | 医 等辅助 | 空心光环 |
+| 斩击 `slash` | 近战（刀/剑/斧/盾/锤） | 目标点 45° 斜光 |
+| 伤害飘字 `dmg` | 全部 | `-N` 上飘淡出，暴击放大加 `!`，数值来自战报 |
+| 短标签 `label` | 暴击 / 技能 | `〔技能名〕` 或「暴击」，用装饰字体 |
+| 落字 / 战术环 `deploy` `tactic` | 部署 / 战术 | 扩散光环 |
+
+所有飞行形态共用 **SVG 箭道轨迹线**，从发射点拉到当前弹头，一眼看得出"谁在射谁"。
+
+### 手感与克制
+
+- 特效层 `pointer-events:none`，**不拦拖放 / 轻点落子**；数量封顶 110，避免群体战堆积。
+- 颜色只取 `M3ThemeTokens`（我方 primary / 敌方 secondary / 暴击 tertiary），
+  **明暗与配色方案切换自动跟随**；飘字用装饰字体的「数值」角色。
+- 设置页「战斗特效」开关（`localStorage` 持久化）；**「减少动效」开启时自动全关**。
+- 遵守实验田禁令：无形状库背景拼贴、无常驻加载指示器、无 rAF 形变循环。
+
+**如实留口**：引擎伤害是瞬时结算，箭矢飞行是视觉延时，**弹头抵达画面与战报扣血
+不严格同帧**，这是"观察式特效"的固有取舍；战报文本去重匹配时，同帧完全重复的
+攻击行可能漏掉飘字，但特效本身不受影响。
+
 ## 验证（真 Chrome 153 + Playwright，无头）
 
 **综合验证 80/80 + 拓展逻辑单测 31/31 + 原纯逻辑 11/11 + 完整长局 3 条路径全部通过**：
@@ -235,6 +285,7 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 - 完整长局：**大捷**（奖励/碎片/成就/关卡推进 +1/存档写入）、**败北**（losses +1、关卡不变）、
   **下一关**（进入第 2 关、棋盘重置、结算层消失、5 条战术就位）三条路径均跑通，零 pageerror。
 
+`node docs/verify-battle-fx.mjs`（战斗特效专项 36 项，10 种形态全实测）·
 `node docs/verify-decor-fonts.mjs`（字体装点专项 36 项，含 CDN 可用/全拦双路）·
 `node docs/verify-ui-round.mjs`（UI/主题/拖拽专项）·
 `tsc --noEmit` 0 错误 · `eslint --max-warnings=0` 0 · `vite build` 成功
@@ -262,6 +313,6 @@ src/
 ├── app/            App.tsx（主题+路由+AmbientBackdrop）/ ComponentAtlas.tsx / screens/*
 └── index.css       仅 @import "tailwindcss" + dark variant + @theme 字体映射
 public/wallpapers/  实验田 gh-pages 真源 3 张
-docs/               版本核验与全量核查报告 + 真浏览器截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs
+docs/               版本核验与全量核查报告 + 截图证据 + verify.mjs / verify-ui-round.mjs / verify-decor-fonts.mjs / verify-battle-fx.mjs
 scripts/            拓展逻辑层单测 logic-check.cjs
 ```
