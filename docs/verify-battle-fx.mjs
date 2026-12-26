@@ -96,7 +96,10 @@ const collect = p => p.evaluate(() => {
       lineCount = Math.max(lineCount, d.lines);
       if (d.kinds.arrow || d.kinds.slash) { pe = d.pe; layerPE = d.layerPE; }
     }
-    await p.screenshot({ path: hand[0] === 14 ? 'docs/shot-fx-battle.png' : 'docs/shot-fx-melee.png' });
+    // 截图证据只在显式要更新时落盘，避免每次复跑污染工作区
+    if (process.env.FX_WRITE_SHOTS === '1') {
+      await p.screenshot({ path: hand[0] === 14 ? 'docs/shot-fx-battle.png' : 'docs/shot-fx-melee.png' });
+    }
     await ctx.close();
   }
   ck('出现发箭 arrow（弓）', (seen.arrow || 0) > 0, JSON.stringify(seen));
