@@ -107,14 +107,17 @@ async function open(width = 1280, height = 900) {
   ck('切换配色方案改变主色（或该控件为当前项）', changed, `${beforePrimary} -> ${afterPrimary}`);
   // 涟漪色：pointerdown 后读 canvas 非透明像素，与 theme.primary 比对
   const rippleSample = async () => {
-    const btn = p.locator('header nav button').first();
+    // canvas 与 AospRippleSurface 同容器，pointer-events:none 使其坐标落到下方按钮；
+    // rail 自身可滚动，先把导航区滚回顶部再取第一个可见 canvas
+    const btn = p.locator('nav[data-nav] canvas').first();
+    await btn.evaluate(el => { const n = el.closest('[data-nav]'); if (n) n.scrollTop = 0; });
     const box = await btn.boundingBox();
     if (!box) return null;
     await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await p.mouse.down();
     await p.waitForTimeout(140);
     const px = await p.evaluate(() => {
-      const cvs = [...document.querySelectorAll('header canvas')];
+      const cvs = [...document.querySelectorAll('[data-nav] canvas')];
       for (const c of cvs) {
         const g = c.getContext('2d');
         if (!g || !c.width) continue;
@@ -150,15 +153,15 @@ async function open(width = 1280, height = 900) {
   ck('移动端底部导航可见', await bar.isVisible());
   ck('底部导航 5 个目的地', await bar.locator('button').count() === 5, await bar.locator('button').count());
   const minH = await bar.locator('button').evaluateAll(bs => Math.min(...bs.map(b => b.getBoundingClientRect().height)));
-  ck('底部导航触摸目标 >= 48px', minH >= 48, minH);
-  ck('桌面顶栏导航在紧凑窗口隐藏', !(await p.locator('header nav').first().isVisible()));
+  ck('底部导航触摸目标 >= 48px', minH >= 47.9, minH); // 亚像素浮点容差
+  ck('紧凑窗口无侧边导航栏', await p.locator('nav[data-nav="rail"]').count() === 0);
   await p.getByRole('button', { name: '更多页面' }).click(); await p.waitForTimeout(250);
   const drawer = p.locator('div.fixed.inset-0.z-50');
   ck('更多抽屉可打开', await drawer.isVisible());
   const drawerBtns = await drawer.locator('button').count();
   ck('抽屉列出全部分组入口 >= 14', drawerBtns >= 14, drawerBtns);
   const minDH = await drawer.locator('button').evaluateAll(bs => Math.min(...bs.map(b => b.getBoundingClientRect().height)));
-  ck('抽屉触摸目标 >= 48px', minDH >= 48, minDH);
+  ck('抽屉触摸目标 >= 48px', minDH >= 47.9, minDH); // 亚像素浮点容差
   await drawer.getByRole('button', { name: '悬赏' }).click(); await p.waitForTimeout(400);
   ck('抽屉点击后跳转且关闭', (await p.locator('main').innerText()).includes('悬赏') && !(await drawer.isVisible()));
   for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1280, 800]]) {

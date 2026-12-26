@@ -56,7 +56,7 @@ const baseSave = (over = {}) => ({
 {
   const { ctx, p, errs, fails, http, cdn } = await newPage();
   ck('页面标题', (await p.title()).includes('文字大作战'), await p.title());
-  ck('顶栏导航 >=10', await p.locator('header nav button').count() >= 10, await p.locator('header nav button').count());
+  ck('导航区目的地 >=10', await p.locator('nav[data-nav] button').count() >= 10, await p.locator('nav[data-nav] button').count());
   ck('主菜单出征按钮', await p.getByRole('button', { name: /出征 第/ }).count() >= 1);
   const before = await p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary'));
   await p.locator('header [aria-label^="明亮暗色开关"]').first().click().catch(() => {});
@@ -129,7 +129,7 @@ const baseSave = (over = {}) => ({
   await p.evaluate(([k, v]) => localStorage.setItem(k, v),
     [KEY, save(baseSave({ resources: { gold: 5000, diamond: 900, exp: 50 } }))]);
   await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(500);
-  const nav = await p.locator('header nav').innerText();
+  const nav = await p.locator('nav[data-nav]').innerText();
   for (const n of ['字帖', '阵型', '墨池', '悬赏']) ck('导航新增 ' + n, nav.includes(n));
   // 出征页词缀与快捷入口
   const startTxt = await p.locator('main').innerText();

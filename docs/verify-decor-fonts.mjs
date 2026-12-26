@@ -88,7 +88,7 @@ async function open(opts = {}) {
   // 品牌 / 顶栏 / footer 用装饰字体，正文与导航不被污染
   const host = await p.evaluate(() => ({
     brand: getComputedStyle([...document.querySelectorAll('header span')].find(e => e.textContent === '文字大作战')).fontFamily,
-    nav: getComputedStyle(document.querySelector('header nav button')).fontFamily,
+    nav: getComputedStyle(document.querySelector('nav[data-nav] button')).fontFamily,
     title: getComputedStyle(document.querySelector('main h2')).fontFamily,
   }));
   ck('品牌使用装饰字体栈', /Zhuque|Songti|Long Cang|KingHwa|serif/.test(host.brand), host.brand.slice(0, 100));

@@ -269,6 +269,73 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 不严格同帧**，这是"观察式特效"的固有取舍；战报文本去重匹配时，同帧完全重复的
 攻击行可能漏掉飘字，但特效本身不受影响。
 
+## 自适应排版 · 安卓应用布局口径
+
+> 用户口径「重新找一下安卓应用排版相关内容，找得深一些；底栏平板是在左侧，手机集成在下方」。
+> 先做深度考证（`docs/安卓应用排版与自适应导航考证.md`），再按官方断点落地。
+
+### 依据（实拉源码）
+
+`androidx-main` 的 `NavigationSuiteScaffoldDefaults`：
+
+```kotlin
+// calculateFromAdaptiveInfo
+if (isTabletop || minHeight == Compact || minWidth == Compact) NavigationBar
+else NavigationRail
+// navigationSuiteType（M3E 推荐）
+if (minWidth == Compact) ShortNavigationBarCompact
+else if (isTabletop || minHeight == Compact) ShortNavigationBarMedium
+else WideNavigationRailCollapsed
+```
+
+即：**宽度 Compact(<600dp) 或高度 Compact(<480dp) → 底部 Navigation Bar；其余 → 左侧 Navigation Rail**。
+窗口大小类别由**应用可用窗口**决定，官方明确不适用于 `isTablet` 逻辑。
+Views 侧官方示例同口径：`layout/` 底栏 → `layout-w600dp/` `NavigationRailView` 贴 start → `layout-w1240dp/` 抽屉。
+M3E 2025-05 后 navigation drawer 不再推荐，改用 expanded rail；Web 官方无 nav bar / rail 实现，本仓为移植近似。
+
+### 落地
+
+| 视口 | 导航区 | 内容区 |
+|---|---|---|
+| <600dp 宽 | 底部 Navigation Bar（4 主 + 更多），垂直项 | 单窗格 |
+| 高度 <480dp（横屏手机等） | 底部短栏**水平项** | 单窗格 |
+| 600–839dp | 左侧 **collapsed rail 96px**（4 主 + 更多） | 单窗格 |
+| ≥840dp | 左侧 **expanded rail 240px**，14 目的地分 3 组，可收起 | 弹性窗格 |
+| ≥1200dp | 同上 | **supporting pane** 辅助窗格（主≈70% / 辅 300px） |
+| ≥1600dp | 同上 | 内容最大宽收束 1440px，避免过长文本行 |
+
+- 断点常量 `BREAKPOINTS = { compact:600, medium:840, large:1200, extraLarge:1600, heightCompact:480 }`；
+  `computeNavMode(w,h)` / `breakpointOf(w)` 由 `useAdaptiveNav()` 按 `resize`/`orientationchange` 判定，
+  **不引入 isTablet**，不写 CSS 媒体查询、不写 CSS 规则 / keyframes / 不新增 rAF。
+- rail 用 `fixed left-0 top-0` 常驻导航区，内容列以**内联 `paddingLeft`** 让出 96/240px，
+  与 rail 状态同源；`z-30` 保证不被 AmbientBackdrop 背景层覆盖。
+- app bar 只留品牌、当前目的地标题、断点副标题与明亮/暗色开关，**不再横向承载 14 个目的地**。
+- M3E 组件真值：collapsed 96dp（item 最小高 64dp、间距 4dp、顶部留白 44dp）、
+  expanded 220–360dp、active indicator `secondary-container`、active label `secondary`、选中标签不加粗；
+  底栏 64dp flexible（compact 垂直 / medium 水平）。本仓 px 为 dp 近似。
+- **modal expanded rail（280px，带 scrim）取代原底部抽屉**用于 rail 模式；
+  bar 模式仍是底部 sheet。`motion.ts` 加 `rail-in`/`rail-out` 两个 WAAPI 场景。
+- 战斗屏在 ≥1200dp 收起辅助窗格，保证棋盘全宽（每个目的地独立处理大小调整事件）。
+
+### 如实留口
+
+1. Web 无 `WindowSizeClass` / `isTabletop` 等价 API，**未猜测折叠姿态**，只实现官方两条硬条件
+   （宽度 Compact、高度 Compact）；`isTabletop` 属范围裁剪。
+2. MDC 1.4.0 真源副本的 rail 是 72/56dp、8dp elevation（MD2 代），与 M3E 96dp/64dp/3dp 不同代，不混用。
+3. 14 个顶层目的地超出官方 rail 3–7 项建议；collapsed 收敛为 4 主 + 更多，
+   expanded 用 3 组 sections 承载，属既有信息架构保留，不是官方推荐值。
+4. supporting pane 是**壳层辅助窗格**，页面级 list-detail / feed 规范布局未改造；
+   辅助内容取自现有存档字段，不编造数值。
+5. 既有验证脚本的导航锚点由 `header nav` 改为 `nav[data-nav]`（旧顶栏导航已移除），
+   涟漪采样改为导航区可见 canvas，触摸目标断言加 0.1px 亚像素容差。
+
+### 验证
+
+`docs/verify-adaptive-layout.mjs` **150 项**：13 组视口（含 599/600/839/840/1199/1200/1600 边界与
+1280×420 高度 Compact）× nav-mode / 断点 / rail 位置与轨宽 / 底栏贴底 / 内容列 padding /
+app bar 职责 / supporting pane / 触摸目标 ≥48px / 无横向溢出 / 零 pageerror；
+另测 expanded↔collapsed 切换、modal expanded rail、Compact 底部 sheet、暗色 M3 色阶、战斗屏全宽。
+
 ## 字理新编 · 玩法扩充（五行 / 合字 / 九宫地形）
 
 > 用户口径「进一步丰富趣味程度与创意程度，包括且不限于机制上、兵种上、地形上，

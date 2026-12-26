@@ -58,7 +58,7 @@ function mark(el: Element | null) {
 }
 
 export type MotionScene =
-  | 'route' | 'sheet-in' | 'sheet-out' | 'scrim-in' | 'scrim-out'
+  | 'route' | 'sheet-in' | 'sheet-out' | 'rail-in' | 'rail-out' | 'scrim-in' | 'scrim-out'
   | 'toast-in' | 'toast-out' | 'dialog-in'
   | 'press' | 'success' | 'error' | 'shake' | 'board-kick';
 
@@ -76,6 +76,8 @@ export function playScene(el: Element | null, scene: MotionScene, enabled: boole
       ];
       case 'sheet-in': return [{ transform: 'translateY(100%)' }, { transform: 'translateY(0)' }];
       case 'sheet-out': return [{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }];
+      case 'rail-in': return [{ transform: 'translateX(-100%)' }, { transform: 'translateX(0)' }];
+      case 'rail-out': return [{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }];
       case 'scrim-in': return [{ opacity: 0 }, { opacity: 1 }];
       case 'scrim-out': return [{ opacity: 1 }, { opacity: 0 }];
       case 'toast-in': return [
@@ -110,7 +112,8 @@ export function playScene(el: Element | null, scene: MotionScene, enabled: boole
   })();
   if (!frames.length) return null;
   const dur: Record<MotionScene, number> = {
-    route: 280, 'sheet-in': 320, 'sheet-out': 220, 'scrim-in': 220, 'scrim-out': 180,
+    route: 280, 'sheet-in': 320, 'sheet-out': 220, 'rail-in': 320, 'rail-out': 220,
+    'scrim-in': 220, 'scrim-out': 180,
     'toast-in': 240, 'toast-out': 180, 'dialog-in': 320, press: 140,
     success: 260, error: 220, shake: 240, 'board-kick': 160,
   };
