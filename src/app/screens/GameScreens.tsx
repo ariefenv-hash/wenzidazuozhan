@@ -23,6 +23,10 @@ import { bountyStats } from '../../game/state';
 import { AffixChips } from './ExpansionScreens';
 import { DECOR_MIXES } from '../decorFonts';
 import { playScene } from '../motion';
+import {
+  GLYPH_PROFILES, WU_XING, FUSION_RECIPES, TERRAINS, TERRAIN_GRID,
+  rollTerrainLayout, terrainSummary, wuXingRelation,
+} from '../../game/innovation';
 
 // ── 共享壳（仅组合 Tailwind 原子类 + theme tokens，不定义任何 CSS 规则）──
 export function Panel({ theme, children, className = '' }: { theme: M3ThemeTokens; children: React.ReactNode; className?: string }) {
@@ -119,6 +123,21 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
               <span className="text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>稳定 · 随关卡变化</span>
             </div>
             <AffixChips ctx={ctx} ids={affixesForLevel(lvl, 'campaign').map(a => a.id)} />
+          </div>
+          <div className="rounded-2xl p-4" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-sm font-bold">九宫地形</span>
+              <span className="text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>同关稳定 · 地貌迁移事件会重排</span>
+            </div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {[...new Set(rollTerrainLayout(lvl, 'campaign').map(c => c.id))].map(id => {
+                const t = TERRAINS.find(v => v.id === id)!;
+                return <Chip key={id} theme={theme} title={t.desc}>{t.name}：{t.desc}</Chip>;
+              })}
+            </div>
+            <p className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              {TERRAIN_GRID}×{TERRAIN_GRID} 格，字落入对应地形才生效；本关含 {terrainSummary(rollTerrainLayout(lvl, 'campaign'))}。
+            </p>
           </div>
           <div className="flex flex-wrap gap-3">
             <RButton theme={theme} filled onClick={() => { ctx.setBattleMode('campaign'); ctx.setBattleLevel(lvl); ctx.go('battle'); }}>
@@ -439,6 +458,70 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             <Chip key={a.id} theme={theme} active={snap.achievements.includes(a.id)} title={a.desc}>{a.name}</Chip>)}</div>
         </Panel>
       </div>
+
+      {/* 字理新编：五行 / 合字 / 九宫地形 的玩法口径与全部表 */}
+      <Panel theme={theme} className="space-y-4">
+        <div>
+          <div className="text-lg font-bold" style={{ fontFamily: ctx.decor.font('display') }}>字理新编 · 五行 / 合字 / 九宫</div>
+          <p className="mt-1 text-xs" style={{ color: theme.onSurfaceVariant }}>
+            D 层二创：笔画与结构按通用规范手写核对，五行是按字义做的游戏化归类（不冒充文字学考据）；
+            合字谱只收真实汉字。灵感来自仓颉活字消消乐、汉字工艺、名字决斗、MarmoTD 与自走棋羁绊，
+            未复制任何代码或数据表。
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 text-sm font-bold">五行相生相克</div>
+            <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              相生：木→火→土→金→水→木；相克：木→土→水→火→金→木。
+              克对方字时伤害 ×1.18，相邻友军成相生链时 ×1.08，题铭期间 ×1.2。
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {WU_XING.map(a => <Chip key={a} theme={theme} title={WU_XING.map(b => `${a}${wuXingRelation(a, b) === 'overcome' ? '克' : wuXingRelation(a, b) === 'generate' ? '生' : '·'}${b}`).join('  ')}>{a}</Chip>)}
+            </div>
+          </div>
+          <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainer }}>
+            <div className="mb-2 text-sm font-bold">九宫地形 {TERRAINS.length} 种</div>
+            <div className="space-y-1">{TERRAINS.map(t => <div key={t.id} className="text-xs"
+              style={{ color: theme.onSurfaceVariant }}>{t.name}：{t.desc}</div>)}</div>
+            <div className="mt-2 text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+              同关稳定伪随机；「地貌迁移」事件重排；落入对应格的字才吃到瞬时加成（不改血量上限）。
+            </div>
+          </div>
+        </div>
+        <div>
+          <div className="mb-2 text-sm font-bold">合字谱 {FUSION_RECIPES.length} 式</div>
+          <div className="flex flex-wrap gap-1.5">
+            {FUSION_RECIPES.map(r => <Chip key={`${r.left}${r.right}${r.result}`} theme={theme}
+              title={`${r.method} · ${r.note}${r.ordered ? ' · 有序，按左右落点' : ''}`}>
+              {r.left} + {r.right} → {r.result}（{r.method}）</Chip>)}
+          </div>
+          <p className="mt-2 text-xs" style={{ color: theme.onSurfaceVariant }}>
+            用「合字」战术把场上两字合成合体字（带「合文」技能）；无可合配方时改为「拆字为锋」全军攻速 +25%。
+          </p>
+        </div>
+        <div>
+          <div className="mb-2 text-sm font-bold">字形档案 {GLYPH_PROFILES.length} 字</div>
+          <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            {GLYPH_PROFILES.map(g => <div key={g.char} className="flex items-center gap-2 rounded-xl px-2 py-1.5"
+              style={{ backgroundColor: theme.surfaceContainer }}>
+              <span className="text-lg font-black" style={{ color: theme.primary,
+                fontFamily: ctx.decor.font('glyph') }}>{g.char}</span>
+              <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+                {g.strokes} 画 · {g.structure} · {g.element} · 部首 {g.radical}<br />{g.origin}
+              </span>
+            </div>)}
+          </div>
+        </div>
+        <div className="rounded-2xl p-3" style={{ backgroundColor: theme.tertiaryContainer }}>
+          <div className="text-sm font-bold" style={{ color: theme.onTertiaryContainer }}>字理阅历</div>
+          <div className="mt-1 text-xs" style={{ color: theme.onTertiaryContainer }}>
+            累计合字 {snap.innovation?.fusions ?? 0} 次 · 合体字 {snap.innovation?.fusionChars?.join('、') || '尚未合字'} ·
+            地形阅历 {(snap.innovation?.terrainsSeen ?? []).length}/{TERRAINS.length} ·
+            相克触发 {snap.innovation?.elementalStrikes ?? 0} 次
+          </div>
+        </div>
+      </Panel>
     </div>;
   }
 

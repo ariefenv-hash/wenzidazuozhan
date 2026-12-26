@@ -71,6 +71,8 @@ export const FORMATIONS: Formation[] = [
     desc: '上阵 2 名「仁心」：全军生命 +18%', bonus: { hp: 0.18 } },
   { id: 'yingzao', name: '营造有方', tag: '营造', required: 2,
     desc: '上阵 2 名「营造」：全军暴击伤害 +25', bonus: { critRate: 0 } },
+  { id: 'zigen', name: '字根同源', tag: '字根', required: 2,
+    desc: '上阵 2 名「字根」：蓝量回复 +25%、全军暴击率 +4', bonus: { manaRegen: 0.25, critRate: 4 } },
 ];
 
 // ── 战前符文（三选一）────────────────────────────────────────
@@ -104,7 +106,7 @@ export function rollRunes(count = 3): Rune[] {
 }
 
 // ── 战场事件 ────────────────────────────────────────────────
-export type BattleEventKind = 'rain' | 'arrows' | 'morale' | 'fog' | 'supply' | 'ink';
+export type BattleEventKind = 'rain' | 'arrows' | 'morale' | 'fog' | 'supply' | 'ink' | 'resonance' | 'terrainShift';
 
 export interface BattleEvent {
   kind: BattleEventKind;
@@ -119,6 +121,8 @@ export const BATTLE_EVENTS: BattleEvent[] = [
   { kind: 'fog', name: '墨雾弥漫', desc: '双方索敌范围缩小，20 秒后恢复' },
   { kind: 'supply', name: '辎重抵达', desc: '立即获得 10 点蓝量' },
   { kind: 'ink', name: '笔走龙蛇', desc: '我方全军攻速 +30%，持续 20 秒' },
+  { kind: 'resonance', name: '五行共鸣', desc: '我方 20 秒内相生链伤害 +20%' },
+  { kind: 'terrainShift', name: '地貌迁移', desc: '九宫地形重新排布，落点吉凶另算' },
 ];
 
 export function rollBattleEvent(): BattleEvent {
@@ -126,7 +130,7 @@ export function rollBattleEvent(): BattleEvent {
 }
 
 // ── 战术指令 ────────────────────────────────────────────────
-export type TacticId = 'reinforce' | 'heal' | 'storm' | 'freeze' | 'haste';
+export type TacticId = 'reinforce' | 'heal' | 'storm' | 'freeze' | 'haste' | 'fuse' | 'inscribe';
 
 export interface Tactic {
   id: TacticId;
@@ -141,6 +145,8 @@ export const TACTICS: Tactic[] = [
   { id: 'storm', name: '雷击', desc: '敌方全体损失 18% 当前生命', cost: 12 },
   { id: 'freeze', name: '凝墨', desc: '敌方 4 秒内停止移动与攻击', cost: 9 },
   { id: 'haste', name: '疾书', desc: '我方全军 8 秒内攻速与移速 +40%', cost: 7 },
+  { id: 'fuse', name: '合字', desc: '场上两字按合字谱合成合体字；无配方时拆字为锋（全军攻速 +25%）', cost: 10 },
+  { id: 'inscribe', name: '题铭', desc: '引动五行相生链，我方 10 秒内相生伤害 +20%', cost: 9 },
 ];
 
 // ── 成就 ────────────────────────────────────────────────────
@@ -160,6 +166,9 @@ export interface AchievementContext {
   ascensions: number;
   tacticsUsed: number;
   formationsActive: number;
+  fusions: number;
+  terrainsSeen: number;
+  elementalStrikes: number;
 }
 
 export const ACHIEVEMENTS: Achievement[] = [
@@ -173,6 +182,10 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'trial10', name: '无尽笔墨', desc: '试炼达到 10 波', check: s => s.trialBest >= 10 },
   { id: 'tactician', name: '运筹帷幄', desc: '累计使用 20 次战术指令', check: s => s.tacticsUsed >= 20 },
   { id: 'formation3', name: '阵法大家', desc: '同时激活 3 个阵法', check: s => s.formationsActive >= 3 },
+  { id: 'first-fusion', name: '初合字灵', desc: '完成第一次合字', check: s => s.fusions >= 1 },
+  { id: 'fusion-master', name: '仓颉遗法', desc: '累计合字 8 次', check: s => s.fusions >= 8 },
+  { id: 'terrain-walker', name: '九宫行者', desc: '见过全部 6 种九宫地形', check: s => s.terrainsSeen >= 6 },
+  { id: 'elemental', name: '五行相克', desc: '触发 50 次字理相克', check: s => s.elementalStrikes >= 50 },
 ];
 
 // ── 商店 ────────────────────────────────────────────────────

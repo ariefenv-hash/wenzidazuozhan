@@ -1,3 +1,5 @@
+import { TerrainCell } from '../innovation';
+
 export interface Unit {
   id: number;
   soldierId: number;
@@ -24,6 +26,10 @@ export interface Unit {
   moveDir: number;
   state: 'idle' | 'moving' | 'attacking';
   flashMs: number;
+  /** 合体字标记（合字战术产物），带「合文」技能 */
+  fused: boolean;
+  /** 合字的来源两字，用于战报与图鉴 */
+  fusionFrom?: [string, string];
 }
 
 export interface Wall { x: number; y: number; hp: number; maxHp: number; alive: boolean; team: 'player' | 'enemy'; type: 'wall'; }
@@ -44,6 +50,8 @@ export interface BattleMetrics {
   tactics: number;
   /** soldierId → 累计伤害 */
   byUnit: Record<string, number>;
+  /** 字理相克触发次数 */
+  elementalStrikes: number;
   /** 当前连续击杀 / 最高连续击杀 */
   combo: number;
   maxCombo: number;
@@ -76,6 +84,11 @@ export interface BattleState {
   wave: number;
   elapsedMs: number;
   log: string[];
+  /** 九宫地形（同关稳定伪随机），地貌迁移事件会重排 */
+  terrain: TerrainCell[];
+  terrainShift: number;
+  /** 本场合字次数 */
+  fusionCount: number;
   /** 每次状态变化的回调，由 React 订阅 */
   onFrame?: (s: BattleState) => void;
   onLog?: (msg: string) => void;

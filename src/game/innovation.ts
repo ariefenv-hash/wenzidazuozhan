@@ -1,0 +1,212 @@
+/**
+ * 字理新编 · 创意玩法内容层（纯数据 + 纯函数）
+ *
+ * 本层是 **D 层二创 / 游戏化设定**，不属于 AOSP 真源，也不冒充文字学考据：
+ *  · 笔画数、汉字结构、构字法（会意 / 形声 / 同文）可逐字核对通用规范；
+ *  · 五行归类是按字义做的**游戏化映射**（如 日→火、月→水），不是姓名学或《说文》结论；
+ *  · 五行相生相克用公开的五行常识表；合字谱只收真实汉字，不造字。
+ *
+ * 灵感参考（只取机制思路，未复制任何代码 / 数据表）：
+ *  · 仓颉 · Cangjie（偏旁合字、双阶组词）https://yangsong0626.github.io/cangjie/
+ *  · 汉字工艺 Chinese Character Craft（物品 ⇄ 汉字 ⇄ 部首 双向拆解）
+ *  · 字灵战记（捡部件拼字得技能）、漢字戰爭（部首→武器→元素）
+ *  · 名字决斗（笔画五行、相邻两字相生则强）
+ *  · MarmoTD / Arcane Keep / Mindustry（地形给属性增益、高地扩射程）
+ *  · 自走棋羁绊与三合一升星（Synera / dsh-auto-chess）
+ *
+ * 不 import React / DOM / state，保持逻辑层可单测。
+ */
+
+// ── 1. 字形档案（笔画 / 结构 / 五行 / 部首 / 字源短句）──────────
+export type WuXing = '金' | '木' | '水' | '火' | '土';
+export type GlyphStructure = '独体' | '左右' | '上下' | '半包围' | '全包围' | '品字';
+
+export interface GlyphProfile {
+  char: string;
+  strokes: number;
+  structure: GlyphStructure;
+  element: WuXing;
+  radical: string;
+  origin: string;
+}
+
+/** 21 字，笔画与结构按通用规范手写核对；五行为游戏化归类。 */
+export const GLYPH_PROFILES: GlyphProfile[] = [
+  { char: '兵', strokes: 7, structure: '上下', element: '金', radical: '八', origin: '双手持斤，兵之本义为兵器' },
+  { char: '卒', strokes: 8, structure: '上下', element: '金', radical: '十', origin: '衣上有识，隶役之服' },
+  { char: '弓', strokes: 3, structure: '独体', element: '木', radical: '弓', origin: '以近穷远，象弦弧之形' },
+  { char: '工', strokes: 3, structure: '独体', element: '土', radical: '工', origin: '巧饰也，象人有规矩' },
+  { char: '奴', strokes: 5, structure: '左右', element: '土', radical: '女', origin: '从女从又，手持役使之义' },
+  { char: '盾', strokes: 9, structure: '半包围', element: '金', radical: '目', origin: '瞂也，所以扞身蔽目' },
+  { char: '营', strokes: 11, structure: '上下', element: '土', radical: '艹', origin: '币居也，四周垒土而居' },
+  { char: '师', strokes: 6, structure: '左右', element: '金', radical: '巾', origin: '二千五百人为师，从帀从𠂤' },
+  { char: '司', strokes: 5, structure: '半包围', element: '金', radical: '口', origin: '臣司事于外者，从反后' },
+  { char: '仙', strokes: 5, structure: '左右', element: '木', radical: '亻', origin: '人在山上，长生迁去' },
+  { char: '咒', strokes: 8, structure: '上下', element: '水', radical: '口', origin: '从口从兄，祝告之辞' },
+  { char: '医', strokes: 7, structure: '半包围', element: '木', radical: '匚', origin: '盛弓弩矢器，后借为治病之工' },
+  { char: '旗', strokes: 14, structure: '左右', element: '木', radical: '方', origin: '熊旗五游，以象罚星' },
+  { char: '炮', strokes: 9, structure: '左右', element: '火', radical: '火', origin: '从火包声，裹物而烧' },
+  { char: '隐', strokes: 11, structure: '左右', element: '土', radical: '阝', origin: '蔽也，从𨸏㥯声' },
+  { char: '相', strokes: 9, structure: '左右', element: '木', radical: '目', origin: '省视也，从目从木' },
+  { char: '木', strokes: 4, structure: '独体', element: '木', radical: '木', origin: '冒也，冒地而生，东方之行' },
+  { char: '火', strokes: 4, structure: '独体', element: '火', radical: '火', origin: '燬也，南方之行，炎而上' },
+  { char: '日', strokes: 4, structure: '独体', element: '火', radical: '日', origin: '实也，太阳之精不亏' },
+  { char: '月', strokes: 4, structure: '独体', element: '水', radical: '月', origin: '阙也，太阴之精' },
+  { char: '水', strokes: 4, structure: '独体', element: '水', radical: '水', origin: '准也，北方之行，象众水并流' },
+];
+
+export function glyphOf(char: string): GlyphProfile | undefined {
+  return GLYPH_PROFILES.find(g => g.char === char);
+}
+export function elementOf(char: string): WuXing {
+  return glyphOf(char)?.element ?? '土';
+}
+
+// ── 2. 五行相生相克 ─────────────────────────────────────────
+export const WU_XING: WuXing[] = ['木', '火', '土', '金', '水'];
+/** 相生：木生火、火生土、土生金、金生水、水生木 */
+const GENERATES: Record<WuXing, WuXing> = { 木: '火', 火: '土', 土: '金', 金: '水', 水: '木' };
+/** 相克：木克土、土克水、水克火、火克金、金克木 */
+const OVERCOMES: Record<WuXing, WuXing> = { 木: '土', 土: '水', 水: '火', 火: '金', 金: '木' };
+
+export type WuXingRelation = 'generate' | 'overcome' | 'same' | 'neutral';
+/** a 相对 b 的关系：a 生 b / a 克 b / 同气 / 无涉 */
+export function wuXingRelation(a: WuXing, b: WuXing): WuXingRelation {
+  if (a === b) return 'same';
+  if (GENERATES[a] === b) return 'generate';
+  if (OVERCOMES[a] === b) return 'overcome';
+  return 'neutral';
+}
+
+/** 数值口径集中于此，便于调平与单测 */
+export const WU_XING_BONUS = {
+  /** 攻击者五行克目标：伤害倍率 */
+  overcome: 1.18,
+  /** 己方相邻且相生：伤害倍率（参考「相邻两字相生就猛」） */
+  adjacentGenerate: 1.08,
+  /** 相邻判定半径（归一化坐标） */
+  adjacentRadius: 0.12,
+  /** 「题铭 / 五行共鸣」期间相生链额外倍率 */
+  resonance: 1.2,
+};
+
+export function elementDamageFactor(attackerChar: string, targetChar: string): number {
+  return wuXingRelation(elementOf(attackerChar), elementOf(targetChar)) === 'overcome'
+    ? WU_XING_BONUS.overcome : 1;
+}
+
+// ── 3. 合字谱（真实构字：会意 / 形声 / 同文 / 有序）──────────
+export interface FusionRecipe {
+  left: string;
+  right: string;
+  result: string;
+  method: '会意' | '形声' | '同文' | '指事';
+  note: string;
+  /** 有序配方：左右字不可互换（如 杲 / 杳） */
+  ordered?: boolean;
+}
+
+export const FUSION_RECIPES: FusionRecipe[] = [
+  { left: '日', right: '月', result: '明', method: '会意', note: '日月相照，光亮之意' },
+  { left: '木', right: '木', result: '林', method: '同文', note: '平土有丛木曰林' },
+  { left: '火', right: '火', result: '炎', method: '同文', note: '火光上也，两火相叠' },
+  { left: '日', right: '日', result: '昌', method: '同文', note: '美言也，从日从曰，俗作两日并明' },
+  { left: '木', right: '水', result: '沐', method: '形声', note: '濯发也，从水木声' },
+  { left: '水', right: '工', result: '江', method: '形声', note: '从水工声，本专指长江' },
+  { left: '木', right: '工', result: '杠', method: '形声', note: '床前横木也，从木工声' },
+  { left: '日', right: '木', result: '杲', method: '会意', note: '明也，日在木上', ordered: true },
+  { left: '木', right: '日', result: '杳', method: '会意', note: '冥也，日在木下', ordered: true },
+  { left: '火', right: '日', result: '炅', method: '会意', note: '见也，从火日，光明之貌', ordered: true },
+  { left: '月', right: '月', result: '朋', method: '同文', note: '两月相并；俗说同源，朋本为凤之古文' },
+];
+
+/** 查配方；ordered=false 的配方左右可互换 */
+export function findFusion(a: string, b: string): FusionRecipe | undefined {
+  const exact = FUSION_RECIPES.find(r => r.left === a && r.right === b);
+  if (exact) return exact;
+  return FUSION_RECIPES.find(r => !r.ordered && r.left === b && r.right === a);
+}
+
+/** 合体字属性倍率：两字之和按比例收敛，避免合字即无敌 */
+export const FUSION_SCALE = {
+  hp: 0.8, atk: 0.72, aspd: 1.05, range: 1.0,
+  /** 合体字「合文」技能触发率与倍率 */
+  skillChance: 0.12, skillMultiplier: 2,
+};
+
+// ── 4. 九宫地形 ─────────────────────────────────────────────
+export type TerrainId = 'mochi' | 'zhujian' | 'fenghuo' | 'jinshi' | 'shapan' | 'gaodi';
+
+export interface TerrainDef {
+  id: TerrainId;
+  name: string;
+  desc: string;
+  /** 五行限定：仅该五行字受益 */
+  element?: WuXing;
+  /** 兵种类型限定：仅该类字受益（高地：远程） */
+  unitType?: '近战' | '远程' | '中远程' | '辅助';
+  bonus: { atk?: number; aspd?: number; range?: number; ms?: number; critRate?: number; damageReduce?: number };
+}
+
+/** 全部是瞬时量（不写 maxHp / 不写状态），零副作用，可纯函数复核 */
+export const TERRAINS: TerrainDef[] = [
+  { id: 'mochi', name: '墨池', desc: '水属字在此攻速 +25%', element: '水', bonus: { aspd: 1.25 } },
+  { id: 'zhujian', name: '竹简', desc: '木属字在此减伤 +12%', element: '木', bonus: { damageReduce: 0.12 } },
+  { id: 'fenghuo', name: '烽火', desc: '火属字在此攻击 +22%', element: '火', bonus: { atk: 1.22 } },
+  { id: 'jinshi', name: '金石', desc: '金属字在此暴击率 +10', element: '金', bonus: { critRate: 10 } },
+  { id: 'shapan', name: '沙盘', desc: '土属字在此移速 +30%', element: '土', bonus: { ms: 1.3 } },
+  { id: 'gaodi', name: '高地', desc: '远程字在此射程 +30%', unitType: '远程', bonus: { range: 1.3 } },
+];
+
+export interface TerrainCell { col: number; row: number; id: TerrainId }
+export const TERRAIN_GRID = 3;
+
+/** 稳定伪随机：同关同地形；seed 混入 level / mode / shift（地貌迁移事件用） */
+export function rollTerrainLayout(level: number, mode: string, shift = 0): TerrainCell[] {
+  let seed = ([...`${level}|${mode}|${shift}`].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7)) >>> 0;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; };
+  const pool = [...TERRAINS].sort(() => rnd() - 0.5);
+  const cells: TerrainCell[] = [];
+  for (let row = 0; row < TERRAIN_GRID; row++) {
+    for (let col = 0; col < TERRAIN_GRID; col++) {
+      // 首行 3 格强制三种不同地形（避免开局一面倒），其余从轮转池取
+      const def = row === 0 ? pool[col % pool.length] : pool[Math.floor(rnd() * pool.length)];
+      cells.push({ col, row, id: def.id });
+    }
+  }
+  return cells;
+}
+
+export function terrainAt(cells: TerrainCell[], x: number, y: number): TerrainDef | null {
+  const col = Math.max(0, Math.min(TERRAIN_GRID - 1, Math.floor(x * TERRAIN_GRID)));
+  const row = Math.max(0, Math.min(TERRAIN_GRID - 1, Math.floor(y * TERRAIN_GRID)));
+  const cell = cells.find(c => c.col === col && c.row === row);
+  return cell ? TERRAINS.find(t => t.id === cell.id) ?? null : null;
+}
+
+/** 地形是否对该字生效；返回生效后的加成（未生效返回空对象） */
+export function terrainBonusFor(cells: TerrainCell[], x: number, y: number,
+  char: string, unitType: string): TerrainDef['bonus'] {
+  const t = terrainAt(cells, x, y);
+  if (!t) return {};
+  if (t.element && elementOf(char) !== t.element) return {};
+  if (t.unitType && unitType !== t.unitType) return {};
+  return t.bonus;
+}
+
+export function terrainSummary(cells: TerrainCell[]): string {
+  const ids = new Set(cells.map(c => c.id));
+  return [...ids].map(id => TERRAINS.find(t => t.id === id)!.name).join(' / ');
+}
+
+// ── 5. 趣味统计键（存档字段，供成就 / 图鉴）────────────────────
+export interface InnovationStats {
+  /** 累计合字次数 */
+  fusions: number;
+  /** 见过的合体字 */
+  fusionChars: string[];
+  /** 见过的地形 */
+  terrainsSeen: TerrainId[];
+  /** 触发过五行相克 */
+  elementalStrikes: number;
+}

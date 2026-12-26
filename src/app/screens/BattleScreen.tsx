@@ -19,6 +19,7 @@ import { Panel, RButton, Title } from './GameScreens';
 import { BattleFxLayer } from '../BattleFxLayer';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
+import { TERRAINS, TERRAIN_GRID } from '../../game/innovation';
 
 export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const { theme } = ctx;
@@ -211,6 +212,21 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             style={{ height: 'min(56vh, 560px)', aspectRatio: '3 / 4', maxWidth: '100%',
               backgroundColor: theme.surfaceContainerHighest, borderColor: theme.outlineVariant, touchAction: 'none' }}
             >
+            {/* 九宫地形：玩法信息层（纯矩形格 + 名称角标），不是形状库背景装饰 */}
+            <div data-terrain-grid className="pointer-events-none absolute inset-0" aria-hidden="true">
+              {st.terrain.map(cell => {
+                const t = TERRAINS.find(v => v.id === cell.id)!;
+                return <div key={`${cell.col}-${cell.row}`} data-terrain-cell={cell.id}
+                  className="pointer-events-none absolute border border-dashed"
+                  style={{ left: `${cell.col / TERRAIN_GRID * 100}%`, top: `${cell.row / TERRAIN_GRID * 100}%`,
+                    width: `${100 / TERRAIN_GRID}%`, height: `${100 / TERRAIN_GRID}%`,
+                    borderColor: theme.outlineVariant,
+                    backgroundColor: t.id === 'gaodi' ? theme.tertiaryContainer + '22' : theme.surfaceContainer + '33' }}>
+                  <span className="absolute left-1 top-1 text-[10px] font-semibold"
+                    style={{ color: theme.onSurfaceVariant, opacity: 0.72 }}>{t.name}</span>
+                </div>;
+              })}
+            </div>
             {/* 中线 / 半区提示：只用 Tailwind 边框类，不定义 CSS 规则 */}
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed" style={{ borderColor: theme.outlineVariant }} />
             <div className="pointer-events-none absolute inset-x-0 top-0 h-1/2" style={{ backgroundColor: theme.surfaceContainer + '55' }} />
@@ -257,8 +273,11 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                   color: !reduceMotion && u.flashMs > 0 ? theme.onTertiaryContainer
                     : u.team === 'player' ? theme.onPrimary : theme.onSecondary,
                   boxShadow: u.frozenMs > 0 ? `0 0 0 2px ${theme.outline}` : undefined,
+                  border: u.fused ? `2px solid ${theme.tertiary}` : undefined,
                   opacity: u.frozenMs > 0 ? 0.65 : 1 }}>
                 {u.char}
+                {u.fused && <span data-fused-mark className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold"
+                  style={{ backgroundColor: theme.tertiary, color: theme.onTertiary }}>合</span>}
                 <span className="absolute -bottom-2 left-1/2 h-0.5 -translate-x-1/2"
                   style={{ width: `${Math.max(0, u.hp / u.maxHp) * 26}px`,
                     backgroundColor: u.team === 'player' ? theme.primary : theme.secondary }} />

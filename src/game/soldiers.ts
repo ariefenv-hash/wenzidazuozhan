@@ -1,6 +1,6 @@
 /**
  * 兵种静态数据表。
- * 原版 10 个汉字兵种原样保留，M3E 版追加 6 个（咒/医/旗/炮/隐/相），
+ * 原版 10 个汉字兵种原样保留，M3E 版追加 6 个（咒/医/旗/炮/隐/相），字理新编再追加 5 个字根兵（木/火/日/月/水），
  * 每个新兵种带真实生效的技能（见 battle/combat.ts 的 SKILL_TABLE）。
  */
 export interface SoldierData {
@@ -97,6 +97,32 @@ export const SOLDIER_DATA: SoldierData[] = [
     baseHp: 130, baseAtk: 11, baseAspd: 1.2, baseMoveSpeed: 0.8, baseCritDmg: 0, baseCritRate: 0,
     skill: '运筹', skillDesc: '在场时全军减伤 12%，且我方蓝量回复 +50%', skillUnlockLevel: 12,
     maxFragments: 52, manaCost: 21, range: 0.167, weapon: 'w-fazhang', desc: '执笔定策，一字之间胜负已分。', tags: ['统御', '玄门', '仁心'] },
+  // —— 字理新编 · 字根兵（既是独立兵种，也是合字谱的原料）——
+  { id: 17, name: '木', type: '近战', rarity: 'common', rarityLabel: '普通', owned: false, level: 1, ascension: 0, fragments: 0,
+    baseHp: 88, baseAtk: 10, baseAspd: 0.9, baseMoveSpeed: 0.95, baseCritDmg: 8, baseCritRate: 4,
+    skill: '生根', skillDesc: '每次攻击有 10% 概率为自身回复 10 点生命', skillUnlockLevel: 3,
+    maxFragments: 30, manaCost: 8, range: 0.053, weapon: 'w-dun',
+    desc: '独体字根，木冒地而生；与「木」合为林，与「日」合为杳。', tags: ['字根', '坚壁'] },
+  { id: 18, name: '火', type: '远程', rarity: 'rare', rarityLabel: '稀有', owned: false, level: 1, ascension: 0, fragments: 0,
+    baseHp: 58, baseAtk: 16, baseAspd: 0.85, baseMoveSpeed: 0.9, baseCritDmg: 22, baseCritRate: 8,
+    skill: '燎原', skillDesc: '12% 概率对目标周围 0.1 内敌人溅射 40% 伤害', skillUnlockLevel: 5,
+    maxFragments: 32, manaCost: 12, range: 0.167, weapon: 'w-fazhang',
+    desc: '独体字根，火炎而上；两火相叠为炎，加日为炅。', tags: ['字根', '远袭'] },
+  { id: 19, name: '日', type: '辅助', rarity: 'epic', rarityLabel: '史诗', owned: false, level: 1, ascension: 0, fragments: 0,
+    baseHp: 96, baseAtk: 6, baseAspd: 0.8, baseMoveSpeed: 0.9, baseCritDmg: 0, baseCritRate: 0,
+    skill: '曜', skillDesc: '上场时全军暴击率 +6，持续整场', skillUnlockLevel: 5,
+    maxFragments: 36, manaCost: 13, range: 0.1, weapon: 'w-mao',
+    desc: '独体字根，太阳之精不亏；与「月」合为明，两日并明为昌。', tags: ['字根', '统御'] },
+  { id: 20, name: '月', type: '辅助', rarity: 'rare', rarityLabel: '稀有', owned: false, level: 1, ascension: 0, fragments: 0,
+    baseHp: 92, baseAtk: 7, baseAspd: 0.9, baseMoveSpeed: 1.05, baseCritDmg: 0, baseCritRate: 0,
+    skill: '望舒', skillDesc: '上场时全军移速 +12%，持续整场', skillUnlockLevel: 5,
+    maxFragments: 32, manaCost: 12, range: 0.1, weapon: 'w-jian',
+    desc: '独体字根，太阴之精；与「日」合为明。', tags: ['字根', '疾行'] },
+  { id: 21, name: '水', type: '远程', rarity: 'rare', rarityLabel: '稀有', owned: false, level: 1, ascension: 0, fragments: 0,
+    baseHp: 70, baseAtk: 11, baseAspd: 1.05, baseMoveSpeed: 0.95, baseCritDmg: 12, baseCritRate: 5,
+    skill: '润物', skillDesc: '每次攻击治疗血量最低友军 8 点', skillUnlockLevel: 3,
+    maxFragments: 32, manaCost: 11, range: 0.133, weapon: 'w-gong',
+    desc: '独体字根，众水并流；与「木」合为沐，与「工」合为江。', tags: ['字根', '仁心'] },
 ];
 
 export const RARITY_COLOR_KEY: Record<string, string> = {

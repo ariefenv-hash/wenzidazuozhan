@@ -8,6 +8,9 @@ import { findTargetForUnit } from './targeting';
 import { dist, distToPoint } from './geometry';
 import { BattleState, Unit } from './types';
 import { playCue } from '../audio';
+import {
+  elementOf, wuXingRelation, WU_XING_BONUS, terrainBonusFor, FUSION_SCALE,
+} from '../innovation';
 
 export interface DamageResult { dmg: number; crit: boolean; skill?: string }
 
@@ -58,6 +61,27 @@ function applySkillOnHit(attacker: Unit, target: { hp: number; maxHp: number } |
     case '影袭':
       if (attacker.firstStrike) { attacker.firstStrike = false; return { dmg: base.dmg * (1 + (attacker.critDmg + 35) / 100), crit: true, skill: '影袭' }; }
       break;
+    // ── 字理新编 · 字根兵与合体字 ──
+    case '生根':
+      if (roll < 0.1) { attacker.hp = Math.min(attacker.maxHp, attacker.hp + 10); attacker.flashMs = 220; }
+      break;
+    case '燎原':
+      if (roll < 0.12 && 'team' in target) {
+        for (const e of state.units) {
+          if (e.team !== attacker.team && e.alive && e !== target && dist(e, target as Unit) < 0.1) {
+            e.hp -= base.dmg * 0.4; e.flashMs = 220;
+            if (e.hp <= 0) { e.alive = false; e.hp = 0; }
+          }
+        }
+        return { ...base, skill: '燎原' };
+      }
+      break;
+    case '润物': healLowestAlly(state, attacker.team, 8); break;
+    case '合文':
+      if (roll < FUSION_SCALE.skillChance) {
+        return { dmg: base.dmg * FUSION_SCALE.skillMultiplier, crit: base.crit, skill: '合文' };
+      }
+      break;
     default: break;
   }
   return extra ? { dmg: base.dmg + extra, crit: base.crit, skill: attacker.skill } : base;
@@ -67,21 +91,46 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
   let dmg = attacker.atk;
   let crit = false;
   const skillReady = attacker.skillUnlockLevel === null || attacker.soldierLevel >= attacker.skillUnlockLevel;
-  const critRate = attacker.critRate + (skillReady && attacker.skill === '影袭' ? 18 : 0);
+  // 攻击者所在地形：金石 +暴击率、烽火 +攻击
+  const atkBonus = terrainBonusFor(state.terrain, attacker.x, attacker.y, attacker.char, attacker.type);
+  const critRate = attacker.critRate + (atkBonus.critRate ?? 0)
+    + (skillReady && attacker.skill === '影袭' ? 18 : 0);
   if (CONFIG.FEATURES.ENABLE_CRIT && Math.random() * 100 < critRate) {
     dmg *= 1 + attacker.critDmg / 100;
     crit = true;
   }
+  if (atkBonus.atk) dmg *= atkBonus.atk;
+
+  // 字理相克：仅对「有字的敌方单位」生效，打墙 / 大本营不套五行
+  const targetChar = 'team' in target ? (target as Unit).char : '';
+  const overcome = targetChar && wuXingRelation(elementOf(attacker.char), elementOf(targetChar)) === 'overcome';
+  if (overcome) {
+    dmg *= WU_XING_BONUS.overcome;
+    if (attacker.team === 'player') state.metrics.elementalStrikes += 1;
+  }
+
+  // 相邻相生链：友军与攻击者相邻且五行相生（任一方向），参考「相邻两字相生就猛」
+  const chain = state.units.some(o => o.alive && o !== attacker && o.team === attacker.team
+    && dist(o, attacker) < WU_XING_BONUS.adjacentRadius
+    && (wuXingRelation(elementOf(o.char), elementOf(attacker.char)) === 'generate'
+      || wuXingRelation(elementOf(attacker.char), elementOf(o.char)) === 'generate'));
+  const resonance = state.timedBuffs.some(b => b.kind === 'resonance' && b.team === attacker.team);
+  if (chain) dmg *= resonance ? WU_XING_BONUS.resonance : WU_XING_BONUS.adjacentGenerate;
+
   const haste = state.timedBuffs.some(b => b.kind === 'haste' && b.team === attacker.team);
   const morale = state.timedBuffs.some(b => b.kind === 'morale' && b.team === attacker.team);
+  const split = state.timedBuffs.some(b => b.kind === 'split' && b.team === attacker.team);
   if (haste) dmg *= 1.1;
   if (morale) dmg *= 1.25;
+  if (split) dmg *= 1.05;
+  void overcome;
   return applySkillOnHit(attacker, target, state, { dmg, crit });
 }
 
 function dealToUnit(attacker: Unit, target: Unit, state: BattleState) {
   const r = resolveDamage(attacker, target, state);
-  const reduced = r.dmg * (1 - Math.min(0.85, target.damageReduce));
+  const defBonus = terrainBonusFor(state.terrain, target.x, target.y, target.char, target.type);
+  const reduced = r.dmg * (1 - Math.min(0.85, target.damageReduce + (defBonus.damageReduce ?? 0)));
   target.hp -= reduced;
   target.flashMs = 200;
   if (r.crit) playCue('crit');
@@ -91,7 +140,8 @@ function dealToUnit(attacker: Unit, target: Unit, state: BattleState) {
     const key = String(attacker.soldierId);
     m.byUnit[key] = (m.byUnit[key] ?? 0) + reduced;
   }
-  state.log.unshift(`${attacker.team === 'player' ? '我' : '敌'}·${attacker.char}${r.crit ? ' 暴击' : ''}${r.skill ? ` [${r.skill}]` : ''} → ${target.char} -${Math.round(reduced)}`);
+  const xk = wuXingRelation(elementOf(attacker.char), elementOf(target.char)) === 'overcome' ? ' 相克' : '';
+  state.log.unshift(`${attacker.team === 'player' ? '我' : '敌'}·${attacker.char}${xk}${r.crit ? ' 暴击' : ''}${r.skill ? ` [${r.skill}]` : ''} → ${target.char} -${Math.round(reduced)}`);
   if (state.log.length > 24) state.log.length = 24;
   if (target.hp <= 0) {
     target.alive = false; target.hp = 0;
@@ -111,9 +161,14 @@ export function moveUnit(u: Unit, state: BattleState, dt: number) {
 
   const hasTarget = findTargetForUnit(u, state);
   const buffSpeed = state.timedBuffs.some(b => (b.kind === 'ink' || b.kind === 'haste') && b.team === u.team) ? 1.4 : 1;
+  const tb = terrainBonusFor(state.terrain, u.x, u.y, u.char, u.type);
+  const terrainAspd = tb.aspd ?? 1;
+  const terrainMs = tb.ms ?? 1;
+  const effRange = u.attackRange * (tb.range ?? 1);
+  const speed = buffSpeed * terrainMs;
 
   if (!hasTarget) {
-    u.y += u.moveDir * u.moveSpeed * CONFIG.MOVE_SPEED_SCALE * buffSpeed * dt;
+    u.y += u.moveDir * u.moveSpeed * CONFIG.MOVE_SPEED_SCALE * speed * dt;
     u.y = Math.max(0.02, Math.min(0.98, u.y));
     u.state = 'moving';
     return;
@@ -142,7 +197,7 @@ export function moveUnit(u: Unit, state: BattleState, dt: number) {
 
   const dx = targetX - u.x, dy = targetY - u.y;
   const distVal = Math.sqrt(dx * dx + dy * dy);
-  if (distVal <= u.attackRange) {
+  if (distVal <= effRange) {
     if (attackTarget) {
       if (isWall) {
         // iron-wall 词缀下我方墙为 2 血，需逐次击碎；其余情况保持原版「一击碎」
@@ -163,7 +218,7 @@ export function moveUnit(u: Unit, state: BattleState, dt: number) {
       } else {
         dealToUnit(u, attackTarget as Unit, state);
       }
-      u.attackCooldown = u.attackInterval / buffSpeed;
+      u.attackCooldown = u.attackInterval / buffSpeed / terrainAspd;
     }
     u.state = 'attacking';
     return;

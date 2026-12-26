@@ -17,7 +17,10 @@ import { playCue } from '../audio';
 import {
   Affix, affixesForLevel, applyAffixes, EXPANSION_ACHIEVEMENTS, AFFIXES,
 } from '../expansion';
-import { BattleState } from './types';
+import { BattleState, Unit } from './types';
+import {
+  FUSION_SCALE, findFusion, rollTerrainLayout, terrainSummary, TerrainId,
+} from '../innovation';
 
 export type BattleMode = 'campaign' | 'trial' | 'arena' | 'ascend';
 
@@ -45,6 +48,12 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
   const playerWalls = generateWallUnits('player', 0.78);
   if (rules.includes('iron-wall')) playerWalls.forEach(w => { w.hp = 2; w.maxHp = 2; });
   const aiCooldown = (mode === 'trial' ? 4 : CONFIG.AI_BASE_COOLDOWN) * (rules.includes('fast-waves') ? 0.6 : 1);
+  const terrain = rollTerrainLayout(level, mode);
+  // 地形阅历：进入战场即记入档案（供成就 / 图鉴）
+  const seen = new Set(terrain.map(c => c.id));
+  for (const id of seen) {
+    if (!game.innovation.terrainsSeen.includes(id as TerrainId)) game.innovation.terrainsSeen.push(id as TerrainId);
+  }
   return {
     units: [],
     playerWalls,
@@ -62,13 +71,18 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     enemyModifiers: enemyMods,
     affixes: affixList.map(a => a.id),
     rules,
-    metrics: { damage: 0, kills: 0, deployed: 0, tactics: 0, byUnit: {}, combo: 0, maxCombo: 0 },
+    metrics: { damage: 0, kills: 0, deployed: 0, tactics: 0, byUnit: {}, elementalStrikes: 0, combo: 0, maxCombo: 0 },
     difficulty: game.settings.difficulty,
     activeEvent: null,
     timedBuffs: [],
     wave: 0,
     elapsedMs: 0,
-    log: ['战鼓已响，落字成兵', ...affixList.map(a => `本关词缀 · ${a.name}：${a.desc}`)],
+    log: ['战鼓已响，落字成兵',
+      `九宫地形 · ${terrainSummary(terrain)}`,
+      ...affixList.map(a => `本关词缀 · ${a.name}：${a.desc}`)],
+    terrain,
+    terrainShift: 0,
+    fusionCount: 0,
   };
 }
 
@@ -93,6 +107,15 @@ export function deployById(state: BattleState, id: number, x: number, y: number)
   }
   if (skillReady && s.skill === '运筹') {
     state.units.filter(u => u.team === 'player').forEach(u => { u.damageReduce = Math.min(0.6, u.damageReduce + 0.12); });
+  }
+  // 字根兵上场触发技：曜（暴击）/ 望舒（移速）
+  if (skillReady && s.skill === '曜') {
+    state.units.filter(u => u.team === 'player').forEach(u => { u.critRate += 6; });
+    state.log.unshift('「日」曜：全军暴击率 +6');
+  }
+  if (skillReady && s.skill === '望舒') {
+    state.units.filter(u => u.team === 'player').forEach(u => { u.moveSpeed *= 1.12; });
+    state.log.unshift('「月」望舒：全军移速 +12%');
   }
   game.stats.deployedUnits += 1;
   state.metrics.deployed += 1;
@@ -121,11 +144,74 @@ export function useTactic(state: BattleState, id: TacticId): boolean {
     case 'storm': enemies.forEach(u => { u.hp -= u.hp * 0.18; u.flashMs = 300; if (u.hp <= 0) u.alive = false; }); break;
     case 'freeze': enemies.forEach(u => { u.frozenMs = 4000; }); break;
     case 'haste': state.timedBuffs.push({ kind: 'haste', remainingMs: 8000, team: 'player' }); break;
+    case 'fuse': tryFuse(state); break;
+    case 'inscribe':
+      state.timedBuffs.push({ kind: 'resonance', remainingMs: 10000, team: 'player' });
+      state.log.unshift('题铭：五行相生链引动，相生伤害 +20%');
+      break;
   }
   state.log.unshift(`战术「${t.name}」发动`);
   playCue('tactic');
   notify();
   return true;
+}
+
+/**
+ * 合字战术：在场上己方单位里找第一对符合合字谱的组合（有序配方按 x 左右定序），
+ * 合成为带「合文」技能的合体字；无配方时退化为「拆字为锋」全军攻速增益。
+ * 只动战场实体与战报，不碰兵种表 / 存档结构；统计在 finishBattle 落档。
+ */
+export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnType<typeof findFusion> } {
+  const mine = state.units.filter(u => u.alive && u.team === 'player' && !u.fused);
+  type Recipe = NonNullable<ReturnType<typeof findFusion>>;
+  let found: { pair: [Unit, Unit]; recipe: Recipe } | null = null;
+  outer:
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = i + 1; j < mine.length; j++) {
+      const a = mine[i], b = mine[j];
+      const left = a.x <= b.x ? a : b, right = a.x <= b.x ? b : a;
+      const r = findFusion(left.char, right.char);
+      if (r) { found = { pair: [left, right], recipe: r }; break outer; }
+    }
+  }
+  const picked = found?.pair ?? null;
+  if (!picked || !found) {
+    state.timedBuffs.push({ kind: 'split', remainingMs: 8000, team: 'player' });
+    state.log.unshift('拆字为锋：无字可合，拆笔画为锋，全军攻速 +25%（8 秒）');
+    return { fused: false };
+  }
+  const [a, b] = picked;
+  const r = found.recipe;
+  const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+  const fused: Unit = {
+    ...a,
+    id: state.unitIdCounter++,
+    char: r.result, name: r.result,
+    x, y,
+    hp: Math.round((a.hp + b.hp) * FUSION_SCALE.hp * 0.5),
+    maxHp: Math.round((a.maxHp + b.maxHp) * FUSION_SCALE.hp * 0.5),
+    atk: (a.atk + b.atk) * FUSION_SCALE.atk * 0.5,
+    aspd: Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd,
+    moveSpeed: Math.max(a.moveSpeed, b.moveSpeed),
+    attackRange: Math.max(a.attackRange, b.attackRange) * FUSION_SCALE.range,
+    attackCooldown: 0, attackInterval: 1 / Math.max(0.1, Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd),
+    critRate: Math.max(a.critRate, b.critRate), critDmg: Math.max(a.critDmg, b.critDmg),
+    skill: '合文', skillUnlockLevel: null, soldierLevel: Math.max(a.soldierLevel, b.soldierLevel),
+    damageReduce: Math.max(a.damageReduce, b.damageReduce),
+    alive: true, frozenMs: 0, flashMs: 300, firstStrike: true,
+    targetUnit: null, targetWall: null, targetBaseIndex: null, targetType: null, lockedTarget: false,
+    state: 'idle', fused: true, fusionFrom: [a.char, b.char],
+  };
+  a.alive = false; b.alive = false;
+  state.units = state.units.filter(u => u.alive);
+  state.units.push(fused);
+  state.fusionCount += 1;
+  const iv = game.innovation;
+  iv.fusions += 1;
+  if (!iv.fusionChars.includes(r.result)) iv.fusionChars.push(r.result);
+  state.log.unshift(`合字 · ${a.char} + ${b.char} → ${r.result}（${r.method}）：${r.note}`);
+  playCue('tactic');
+  return { fused: true, recipe: r };
 }
 
 function triggerEvent(state: BattleState) {
@@ -141,6 +227,17 @@ function triggerEvent(state: BattleState) {
     case 'fog': break; // 索敌范围由 targeting.ts 读 activeEvent.kind
     case 'supply': state.mana = Math.min(state.maxMana, state.mana + 10); break;
     case 'ink': state.timedBuffs.push({ kind: 'ink', remainingMs: 20000, team: 'player' }); break;
+    case 'resonance':
+      state.timedBuffs.push({ kind: 'resonance', remainingMs: 20000, team: 'player' });
+      break;
+    case 'terrainShift':
+      state.terrainShift += 1;
+      state.terrain = rollTerrainLayout(state.level, state.mode, state.terrainShift);
+      for (const c of state.terrain) {
+        if (!game.innovation.terrainsSeen.includes(c.id)) game.innovation.terrainsSeen.push(c.id);
+      }
+      state.log.unshift(`地貌迁移 · 九宫重排为 ${terrainSummary(state.terrain)}`);
+      break;
   }
   state.log.unshift(`战场事件 · ${ev.name}：${ev.desc}`);
   playCue('event');
@@ -230,6 +327,7 @@ export function finishBattle(state: BattleState) {
     if (s && s.ascension < CONFIG.MAX_ASCENSION) { s.ascension += 1; s.level = 1; }
   }
 
+  game.innovation.elementalStrikes += state.metrics.elementalStrikes;
   // 词缀阅历 / MVP 伤害写入档案（供拓展成就与图鉴展示）
   for (const id of state.affixes) if (!game.affixesSeen.includes(id)) game.affixesSeen.push(id);
   const byUnit = state.metrics.byUnit;
@@ -260,6 +358,9 @@ export function achievementContext(): AchievementContext {
     ascensions: SOLDIER_DATA.reduce((n, s) => n + s.ascension, 0),
     tacticsUsed: game.stats.tacticsUsed,
     formationsActive: activeFormations().length,
+    fusions: game.innovation.fusions,
+    terrainsSeen: game.innovation.terrainsSeen.length,
+    elementalStrikes: game.innovation.elementalStrikes,
   };
 }
 

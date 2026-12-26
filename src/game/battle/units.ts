@@ -31,5 +31,6 @@ export function createUnit(s: SoldierData, x: number, y: number, team: 'player' 
     buffMs: 0, frozenMs: 0, firstStrike: true,
     targetUnit: null, targetWall: null, targetBaseIndex: null, targetType: null,
     lockedTarget: false, moveDir: team === 'player' ? -1 : 1, state: 'idle', flashMs: 0,
+    fused: false,
   };
 }

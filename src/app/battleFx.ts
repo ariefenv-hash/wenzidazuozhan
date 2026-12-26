@@ -26,7 +26,7 @@ import { SOLDIER_DATA } from '../game/soldiers';
 export type FxKind =
   | 'arrow' | 'bolt' | 'bullet' | 'shell' | 'thrust' | 'aura'
   | 'slash' | 'dmg' | 'label' | 'deploy' | 'tactic'
-  | 'burst' | 'combo' | 'shock' | 'heal' | 'siege' | 'wave' | 'spawn';
+  | 'burst' | 'combo' | 'shock' | 'heal' | 'siege' | 'wave' | 'spawn' | 'fusion' | 'element';
 
 export interface Fx {
   id: number;
@@ -114,6 +114,8 @@ function lifeFor(kind: FxKind, d: number): number {
     case 'siege': return 560;
     case 'wave': return 760;
     case 'spawn': return 380;
+    case 'fusion': return 900;
+    case 'element': return 620;
     default: return 400;
   }
 }
@@ -257,6 +259,21 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
     }
   }
   t.baseHp = bh;
+
+  // ── 4.1 字理相克：真实战报里的「相克」标记，每帧最多一枚，轻量提示 ──
+  const clash = newLines.find(l => l.startsWith('我·') && l.includes(' 相克'));
+  if (clash) {
+    pushFx(t, { kind: 'element', x0: 0.5, y0: 0.42, x1: 0.5, y1: 0.42,
+      born: now, life: lifeFor('element', 0), team: 'player', text: '相克' });
+  }
+
+  // ── 4.2 合字 / 拆字：真实战报驱动，不编造形状 ──
+  const fuseLine = newLines.find(l => l.startsWith('合字 ·'));
+  if (fuseLine) {
+    const ch = (fuseLine.match(/→\s*(\S+?)（/) || [])[1] ?? '';
+    pushFx(t, { kind: 'fusion', x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5,
+      born: now, life: lifeFor('fusion', 0), team: 'player', text: ch });
+  }
 
   // ── 4.5 治疗柔光兜底：战报确有「疗阵」发动且场上有我方单位时，
   //    在真实回血对象上补一枚柔光环（不带具体数值，避免编造治疗量）

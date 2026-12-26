@@ -6,6 +6,7 @@ import { CONFIG } from './config';
 import { SOLDIER_DATA } from './soldiers';
 import { FORMATIONS, Formation, RUNES, emptyRuneModifiers, RuneModifiers } from './content';
 import { EquipRecord, BountyState, initBountyState } from './expansion';
+import { InnovationStats, TerrainId } from './innovation';
 
 export interface GameStats {
   wins: number;
@@ -59,6 +60,8 @@ export interface GameState {
   affixesSeen: string[];
   /** 最近一场 MVP 伤害 */
   lastMvpDamage: number;
+  /** 字理新编累计统计（合字 / 地形阅历 / 相克次数） */
+  innovation: InnovationStats;
 }
 
 export function createInitialState(): GameState {
@@ -93,6 +96,7 @@ export function createInitialState(): GameState {
     recruits: 0,
     affixesSeen: [],
     lastMvpDamage: 0,
+    innovation: { fusions: 0, fusionChars: [], terrainsSeen: [] as TerrainId[], elementalStrikes: 0 },
   };
 }
 

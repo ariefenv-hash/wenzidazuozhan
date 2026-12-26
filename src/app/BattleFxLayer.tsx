@@ -194,6 +194,38 @@ export const BattleFxLayer: React.FC<Props> = ({ effects, now, theme, numericFon
         {f.text}
       </span>;
 
+      // ── 合字：双环从两侧汇聚到中央 + 结果字浮现 ──
+      if (f.kind === 'fusion') {
+        const q = easeOut(p);
+        return <React.Fragment key={f.id}>
+          {[-1, 1].map(side => <span key={side} data-fx={f.kind} data-fx-id={f.id}
+            style={{ ...at(f.x1 + side * (1 - q) * 0.22, f.y1),
+              width: 34, height: 34, borderRadius: '50%',
+              border: `2px solid ${c}`, opacity: (1 - p * 0.5) * 0.85,
+              transform: `translate(-50%,-50%) scale(${0.6 + q * 0.7})` }} />)}
+          <span data-fx={f.kind} data-fx-id={f.id} style={{ ...at(f.x1, f.y1),
+            padding: '4px 16px', borderRadius: 16, whiteSpace: 'nowrap',
+            backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer,
+            border: `1px solid ${theme.primary}`,
+            fontFamily: displayFont ?? sealFont, fontSize: 22, fontWeight: 800,
+            opacity: p < 0.28 ? p / 0.28 : 1 - Math.max(0, (p - 0.72) / 0.28),
+            transform: `translate(-50%,-50%) scale(${0.7 + easeOut(Math.min(p * 2.5, 1)) * 0.3})` }}>
+            {f.text}
+          </span>
+        </React.Fragment>;
+      }
+
+      // ── 字理相克：轻量短标签（真实战报驱动，不刷屏） ──
+      if (f.kind === 'element') return <span key={f.id} data-fx={f.kind} data-fx-id={f.id} style={{ ...at(f.x1, f.y1),
+        padding: '3px 10px', borderRadius: 999, whiteSpace: 'nowrap',
+        backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer,
+        border: `1px solid ${theme.tertiary}`,
+        fontFamily: sealFont, fontSize: 11, fontWeight: 700,
+        opacity: p < 0.15 ? p / 0.15 : 1 - Math.max(0, (p - 0.65) / 0.35),
+        transform: `translate(-50%,-50%) translateY(${-p * 12}px)` }}>
+        {f.text} ×1.18
+      </span>;
+
       // ── 伤害飘字（数值来自同帧真实战报） ──
       if (f.kind === 'dmg') return <span key={f.id} data-fx={f.kind} data-fx-id={f.id} style={{ ...base,
         left: `${f.x1 * 100}%`, top: `${f.y1 * 100}%`,

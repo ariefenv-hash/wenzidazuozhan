@@ -3,13 +3,15 @@ import { CONFIG, STORAGE_KEY } from './config';
 import { SOLDIER_DATA } from './soldiers';
 import { game, applyState, createInitialState } from './state';
 
-const VERSION = 3;
+const VERSION = 4;
 const FIELDS = [
   'resources', 'maxUnlockedLevel', 'headquarters', 'deployedIds', 'stats',
   'achievements', 'trialBest', 'arenaWins', 'shopOffers', 'runeId', 'settings',
   // v3 新增
   'scrollInventory', 'equips', 'formationId', 'formationsUsed', 'bounties',
   'bountiesClaimed', 'recruits', 'affixesSeen', 'lastMvpDamage',
+  // v4 新增
+  'innovation',
 ] as const;
 
 export function saveGame() {
@@ -43,12 +45,21 @@ export function loadGame(): boolean {
       saved.achievements = Array.isArray(data.achievements) ? data.achievements : [];
     }
     // v2 → v3：新增字段已由上方 fresh[k] 兜底；此处只做结构加固与日期校正
-    if (data.version !== 3) {
+    if (data.version < 3) {
       if (!saved.equips || typeof saved.equips !== 'object') saved.equips = {};
       if (!Array.isArray(saved.scrollInventory)) saved.scrollInventory = [];
       if (!Array.isArray(saved.affixesSeen)) saved.affixesSeen = [];
       if (!saved.bounties || typeof saved.bounties !== 'object') saved.bounties = fresh.bounties;
       if (!Array.isArray(saved.formationsUsed) || !saved.formationsUsed.length) saved.formationsUsed = ['fengshi'];
+    }
+    if (!saved.innovation || typeof saved.innovation !== 'object') {
+      saved.innovation = fresh.innovation;
+    } else {
+      const iv = saved.innovation as Record<string, unknown>;
+      const f = fresh.innovation as unknown as Record<string, unknown>;
+      Object.keys(f).forEach(k => { if (iv[k] === undefined || iv[k] === null) iv[k] = f[k]; });
+      if (!Array.isArray(iv.fusionChars)) iv.fusionChars = [];
+      if (!Array.isArray(iv.terrainsSeen)) iv.terrainsSeen = [];
     }
     applyState(saved);
     if (Array.isArray(data.soldiers)) {
@@ -59,7 +70,7 @@ export function loadGame(): boolean {
         });
       });
     }
-    // 旧版本存档：补齐字段后立即以 v3 写回，保证迁移结果落盘可复核
+    // 旧版本存档：补齐字段后立即以当前版本写回，保证迁移结果落盘可复核
     if (data.version !== VERSION) saveGame();
     return true;
   } catch (e) { console.warn('[storage] 读取失败', e); return false; }

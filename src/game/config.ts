@@ -38,7 +38,7 @@ export const CONFIG = {
   /** 战斗事件间隔（秒），每关随机抽取一条战场事件 */
   EVENT_INTERVAL_SEC: 18,
   /** 战术指令消耗（从当前蓝量扣） */
-  TACTIC_COST: { reinforce: 8, heal: 10, storm: 12, freeze: 9, haste: 7 },
+  TACTIC_COST: { reinforce: 8, heal: 10, storm: 12, freeze: 9, haste: 7, fuse: 10, inscribe: 9 },
 
   FEATURES: {
     SAVE_TO_LOCALSTORAGE: true,
