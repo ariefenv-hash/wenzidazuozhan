@@ -99,7 +99,7 @@ const fxCollect = p => p.evaluate(() => {
     (await p.evaluate(() => document.body.style.transition)).includes('background-color'));
   await p.waitForTimeout(360);
   ck('暗色 primary 令牌生效', (await p.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary').trim())) === '#C3C0FF');
+    getComputedStyle(document.documentElement).getPropertyValue('--md-sys-color-primary').trim())) === '#84D2E6');
 
   // 抽屉进出（紧凑窗口）
   await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(150);

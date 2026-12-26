@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- 1. 纯色底板 + 左右双色分区（替代双层几何徽章） -->
+  <defs><clipPath id="iconClip"><rect x="16" y="16" width="480" height="480" rx="108" /></clipPath></defs>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#001F26" />
+  <g clip-path="url(#iconClip)">
+    <rect x="16" y="16" width="240" height="480" fill="#00333E" />
+    <rect x="256" y="16" width="240" height="480" fill="#114552" />
+    <path d="M 256 16 L 256 496" fill="none" stroke="#00687A" stroke-width="6" />
+  </g>
+
+  <!-- 3. 双色调抽象"册"字左右竹简（Primary 80 & Primary Container） -->
+  <g fill="none" stroke-width="28" stroke-linecap="butt" stroke-linejoin="miter">
+    <!-- 左简（Primary 80：亮青蓝） -->
+    <path stroke="#4FD8EB" d="M 122 373 Q 152 343 152 287 L 152 173 A 28 28 0 0 1 180 145 L 216 145 L 216 365" />
+
+    <!-- 右简（Primary Container：浅冰青） -->
+    <path stroke="#A6EEFF" d="M 296 365 L 296 145 L 332 145 A 28 28 0 0 1 360 173 L 360 337 A 28 28 0 0 1 332 365 L 328 365" />
+  </g>
+
+  <!-- 4. 书签束带长横：左端 M3 胶囊圆头 + 右端燕尾书签缺口（Tertiary 80） -->
+  <path fill="#BAC6EA" d="M 110 241 A 14 14 0 0 0 110 269 L 416 269 L 402 255 L 416 241 Z" />
+
+  <!-- 5. 扁平叠色交叉块（模拟 M3 透明混色效果：Primary 40 & Tertiary 40） -->
+  <rect x="138" y="241" width="28" height="28" fill="#00687A" />
+  <rect x="202" y="241" width="28" height="28" fill="#00687A" />
+  <rect x="282" y="241" width="28" height="28" fill="#525E7D" />
+  <rect x="346" y="241" width="28" height="28" fill="#525E7D" />
+</svg>

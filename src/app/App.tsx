@@ -217,7 +217,15 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
 
 export default function App() {
   const [isDark, setIsDark] = useState(false);
-  const [config, setConfig] = useState<LabConfigState>(DEFAULT_LAB_CONFIG);
+  // 默认种子取应用图标底层「⑤ 左右双色分区」色板的 Primary 40（#00687A）：
+  // 由它经 buildM3Theme(HCT, tonal_spot) 现场派生整套 M3 roles，与图标同源。
+  // 不动 drop-in 权威版（44/44 一致性守），只在宿主层覆盖初始 config。
+  const [config, setConfig] = useState<LabConfigState>({
+    ...DEFAULT_LAB_CONFIG,
+    presetId: '__ambient',
+    customAccentHex: '#00687A',
+    customAccentLabel: '冰青 · Split',
+  });
   const [telemetry, setTelemetry] = useState<FrameworkUniformSnapshot | null>(null);
   const [route, setRoute] = useState<Route>('start');
   const [routeArg, setRouteArg] = useState<unknown>(null);
