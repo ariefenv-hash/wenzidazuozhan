@@ -1,6 +1,6 @@
 /**
  * 应用壳：主题（实验田 resolveTheme → M3ThemeTokens）、路由、顶栏、toast、
- * AmbientBackdrop（10 色彩方案 + 上传图片自动取色）、组件图鉴。
+ * AmbientBackdrop（10 色彩方案 + 上传图片自动取色）。
  *
  * 样式口径：不自造任何 CSS。整站只用 Tailwind 原子类 + theme tokens 内联 style，
  * 与实验田 drop-in 组件内部完全同款；交互组件一律来自 src/drop-in。
@@ -30,7 +30,7 @@
  *    不再横向承载 14 个目的地；≥1200 给内容区补 supporting pane 辅助窗格；
  *  · modal expanded rail 带 scrim 取代原底部抽屉（M3E 中 drawer 已不再推荐）。
  */
-import { useEffect, useMemo, useRef, useState, lazy, Suspense } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import { AmbientBackdrop } from '../drop-in/components/AmbientBackdrop';
 import { DEFAULT_LAB_CONFIG, LabConfigState, resolveTheme } from '../drop-in/components/InteractiveLab';
@@ -51,10 +51,9 @@ import { BattleScreen } from './screens/BattleScreen';
 import { useDecorFonts, DecorApi, DECOR_MIXES } from './decorFonts';
 import { readFxEnabled, FX_LS_KEY } from './battleFx';
 import { MotionApi, useMotion, useRouteEnter, playScene, haptic } from './motion';
-const ComponentAtlas = lazy(() => import('./ComponentAtlas').then(m => ({ default: m.ComponentAtlas })));
 
 export type Route = 'start' | 'troops' | 'battle' | 'hq' | 'shop' | 'trial' | 'arena'
-  | 'codex' | 'settings' | 'theme' | 'atlas' | 'scrolls' | 'formation' | 'recruit' | 'bounties';
+  | 'codex' | 'settings' | 'theme' | 'scrolls' | 'formation' | 'recruit' | 'bounties';
 
 export interface AppCtx {
   theme: M3ThemeTokens;
@@ -83,7 +82,7 @@ export interface AppCtx {
 /**
  * 导航口径（界面框架收敛轮）：
  *  · 侧栏 / 底栏严格 ≤5 项，PRIMARY_NAV 五项各用不同语义图标，不重复盾牌或星形；
- *  · 「取色」「组件图鉴」不再是导航目的地，收进设置屏；
+ *  · 「取色」不再是导航目的地，收进设置屏；组件图鉴板块整块移除；
  *  · 进度 / 次级页面合并为父屏（总部）内的子标签页，同时保留在「更多」抽屉。
  */
 const NAV: { id: Route; label: string; icon: ReactNode; group: 'main' | 'progress' | 'system' }[] = [
@@ -104,9 +103,9 @@ const NAV: { id: Route; label: string; icon: ReactNode; group: 'main' | 'progres
 const PRIMARY_NAV = NAV.filter(n => n.group === 'main' || n.id === 'hq');
 /** 父屏（总部）内子标签页：进度 / 次级页面不再各占一个侧栏项 */
 const PROGRESS_ROUTES: Route[] = ['hq', 'trial', 'arena', 'scrolls', 'formation', 'recruit', 'bounties'];
-/** 顶栏标题查表：战斗 / 取色 / 组件图鉴不是导航项 */
+/** 顶栏标题查表：战斗 / 取色不是导航项 */
 const ROUTE_LABEL: Partial<Record<Route, string>> = {
-  battle: '战斗', theme: '取色', atlas: '组件图鉴',
+  battle: '战斗', theme: '取色',
 };
 
 /** 紧凑窗口底部导航：M3 Navigation Bar 3–5 个目的地，第 5 个为「更多」 */
@@ -433,17 +432,13 @@ export default function App() {
             })}
           </div>}
           <div className="min-w-0">
-            <Suspense fallback={<div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在载入…</div>}>
-              <div ref={stageRef} data-route-stage={route}>
+            <div ref={stageRef} data-route-stage={route}>
               {route === 'battle'
                 ? <BattleScreen ctx={ctx} />
                 : ['scrolls', 'formation', 'recruit', 'bounties'].includes(route)
                   ? <ExpansionScreen ctx={ctx} route={route} />
-                  : route === 'atlas'
-                    ? <ComponentAtlas ctx={ctx} />
-                    : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
-              </div>
-            </Suspense>
+                  : <GameScreens ctx={ctx} route={route} arg={routeArg} />}
+            </div>
           </div>
         </main>
 
@@ -533,13 +528,19 @@ export default function App() {
       </div>}
 
       {/* 仅用 Tailwind + theme tokens 的轻量提示 */}
-      {toastText && (
-        <div ref={toastRef} role="status" data-toast-stage={toastText}
+      {toastText && (() => {
+        // 涉及花钱 / 补货的反馈更显眼：字号、字重、内边距加一档，数字等宽对齐
+        const moneyTone = /购得|金币|金不足|刷新|货架|钻石|碎片/.test(toastText);
+        return <div ref={toastRef} role="status" data-toast-stage={toastText}
+          data-toast-tone={moneyTone ? 'money' : undefined}
           className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${isBar && !isBattle ? 'bottom-24' : 'bottom-6'}`}
-          style={{ backgroundColor: theme.inverseSurface, color: theme.inverseOnSurface }}>
+          style={{ backgroundColor: theme.inverseSurface, color: theme.inverseOnSurface,
+            fontSize: moneyTone ? 15 : undefined, fontWeight: moneyTone ? 700 : undefined,
+            fontVariantNumeric: 'tabular-nums',
+            padding: moneyTone ? '12px 24px' : undefined }}>
           {toastText}
-        </div>
-      )}
+        </div>;
+      })()}
     </div>
   );
 }

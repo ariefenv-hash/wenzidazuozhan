@@ -87,7 +87,7 @@ async function page(w, h) {
   await p.waitForTimeout(700);
   const st = await p.evaluate(() => document.querySelector('main')?.innerText ?? '');
   ok('取色入口移入设置屏', st.includes('前往取色'));
-  ok('组件图鉴入口移入设置屏', st.includes('组件图鉴'));
+  ok('设置屏无组件图鉴入口（板块已移除）', !st.includes('组件图鉴') && !st.includes('26 个组件'));
 
   // 父屏子标签页：从抽屉进入「总部」
   await p.locator('button[aria-label="更多页面"]').first().click();

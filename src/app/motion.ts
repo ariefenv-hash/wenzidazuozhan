@@ -80,13 +80,17 @@ export function playScene(el: Element | null, scene: MotionScene, enabled: boole
       case 'rail-out': return [{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }];
       case 'scrim-in': return [{ opacity: 0 }, { opacity: 1 }];
       case 'scrim-out': return [{ opacity: 1 }, { opacity: 0 }];
+      // 水平居中由 Tailwind v4 的独立 `translate` 属性（-translate-x-1/2）承担。
+      // 旧版在 WAAPI transform 里又写了一次 translate(-50%, …)，动画期间与独立属性
+      // 叠加成 -100%，fill:none 结束瞬间弹回 -50% —— 即「先向左看一下再回来」。
+      // 这里只动 Y 与 scale，X 分量全程不进入 transform。
       case 'toast-in': return [
-        { opacity: 0, transform: 'translate(-50%, 14px) scale(0.94)' },
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1)' },
+        { opacity: 0, transform: 'translateY(14px) scale(0.94)' },
+        { opacity: 1, transform: 'none' },
       ];
       case 'toast-out': return [
-        { opacity: 1, transform: 'translate(-50%, 0) scale(1)' },
-        { opacity: 0, transform: 'translate(-50%, 8px) scale(0.96)' },
+        { opacity: 1, transform: 'none' },
+        { opacity: 0, transform: 'translateY(8px) scale(0.96)' },
       ];
       case 'dialog-in': return [
         { opacity: 0, transform: 'translateY(18px) scale(0.96)' },

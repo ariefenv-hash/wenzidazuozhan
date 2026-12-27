@@ -99,15 +99,22 @@ async function goHQ(p) {
     ck('背景层已铺壁纸', await p.locator('#stretch-portal-host > div').count() >= 1);
   }
   await goSettings(p);
-  await p.getByRole('button', { name: /组件图鉴/ }).first().click(); await p.waitForTimeout(1500);
-  const atlas = await p.locator('main').innerText();
-  ck('组件图鉴列出 26 组件', atlas.includes('26 个'), atlas.slice(0, 80));
-  for (const name of ['M3CoreComponentsGallery', 'RomAndAospPortSuite', 'SourceInspector', 'VariableFontPlayground', 'AmbientBackdrop'])
-    ck('图鉴含 ' + name, atlas.includes(name));
-  ck('图鉴展开后 DOM 节点丰富', await p.locator('main *').count() > 200, await p.locator('main *').count());
-  for (const [label, re] of [['M3Core', '诚实缺口清单'], ['M3Structural', 'App bars'], ['RomSuite', 'Predictive Back|预测性|ROM'],
-    ['SourceInspector', 'AGSL|Shader'], ['LoadingIndicator', 'LoadingIndicator'], ['FontPlayground', 'fvar|可变字体|字轴'], ['Wavy', 'Wavy|波形']])
-    ck('图鉴实际挂载 ' + label, new RegExp(re, 'i').test(atlas));
+  // 组件图鉴板块整块移除：原 14 项「挂载成功」断言换成 14 项等价严格度的「零残留」断言
+  const st = await p.locator('main').innerText();
+  ck('设置屏无组件图鉴入口按钮', await p.getByRole('button', { name: /组件图鉴/ }).count() === 0);
+  ck('设置屏主题口径块保留「前往取色」', st.includes('前往取色'));
+  ck('设置屏文本零「组件图鉴」', !st.includes('组件图鉴'));
+  ck('设置屏文本零「26 个组件」', !st.includes('26 个组件') && !st.includes('26 个在此'));
+  ck('顶栏零「组件图鉴」标题', !(await p.locator('header').innerText()).includes('组件图鉴'));
+  ck('零 atlas 路由阶段', await p.locator('[data-route-stage="atlas"]').count() === 0);
+  ck('零图鉴懒加载 chunk 请求', await p.evaluate(() =>
+    performance.getEntriesByType('resource').every(e => !/ComponentAtlas-.*\.js/.test(e.name))));
+  for (const name of ['M3CoreComponentsGallery', 'RomAndAospPortSuite', 'SourceInspector',
+    'VariableFontPlayground', 'M3StructuralComponentsGallery'])
+    ck('页面零组件罗列：' + name, !st.includes(name));
+  ck('零「收起全部演示」按钮', await p.getByRole('button', { name: '收起全部演示' }).count() === 0);
+  ck('零「M3 官方组件画廊」分区', !st.includes('M3 官方组件画廊'));
+  ck('零演示区常驻加载器', await p.locator('[data-loading-indicator]').count() === 0);
   await goSettings(p);
   ck('设置页滑块 role=slider >=2', await p.locator('[role=slider]').count() >= 2, await p.locator('[role=slider]').count());
   ck('设置页表达性开关 >=3', await p.locator('[role=switch]').count() >= 3, await p.locator('[role=switch]').count());

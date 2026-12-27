@@ -60,26 +60,17 @@ node scripts/logic-check.cjs     # 拓展逻辑层 31 项单测（需先 tsc 编
 - 交互控件一律来自 drop-in：滑块 `AospExpressiveSlider`、开关 `AospExpressiveSwitch`、
   涟漪 `AospRippleSurface`、复选 `MdcCheckboxAvd`、图标 `icons/`（官方 Material Symbols）。
 - 遵守实验田禁令与落地纪律：**不加渐变**、**秒开场景不常驻加载指示器**
-  （`M3LoadingIndicator` 只在组件图鉴演示区出现）、**不拿演示组件当真实控件**、
+  （不常驻加载指示器）、**不拿演示组件当真实控件**、
   形状库不作背景拼贴、组件说明不罗列 tokens。
 
-## 组件覆盖：26 / 26
+## 组件口径：只使用，不再展示
 
-`src/app/ComponentAtlas.tsx` 按真实 props 依次挂载全部 26 个 `components/*.tsx`：
+`src/drop-in/` 是实验田权威 44 文件，**未改一字**；游戏按需消费其中的控件与设计令牌：
+设置页滑块/开关、兵力库 MDC AVD 复选、主菜单与卡片涟漪、出征页波形进度演示、
+战斗屏 HUD 按 tokens 着色、`AmbientBackdrop` 承载全站背景与取色页。
 
-- 原子控件 4：`AospExpressiveSlider` / `AospExpressiveSwitch` / `AospRippleSurface` / `MdcCheckboxAvd`
-- M3 画廊 2 + 共享壳：`M3CoreComponentsGallery` / `M3StructuralComponentsGallery` / `m3GalleryShared`
-- 表达性与形状：`ExpressiveControlsGallery` / `MaterialShapesGallery` / `SplitButtonDemo` / `MaterialButtonGroupDemo`
-- 进度与加载：`LoadingIndicatorDemo` / `M3LoadingIndicator` / `WavyCircularDemo` / `WavyProgressDemo`
-- 弹簧拉伸挤压：`SpringLabDemo` / `StretchOverscrollDemo` / `RowSqueezeGallery`
-- 实验台曲线：`InteractiveLab` / `ComponentGallery` / `CurveAndMathPanel`
-- 系统级与源码：`RomAndAospPortSuite` / `SourceInspector`
-- 字体：`VariableFontPlayground` / `OnlineFontLibrary`
-- **`AmbientBackdrop`** 是全站级背景/取色层，由 `App` 顶层常驻渲染一次（不重复挂载），
-  顶栏「取色」页展示其完整面板。
-
-游戏内也直接消费：设置页滑块/开关、兵力库 MDC AVD 复选、主菜单与卡片涟漪、出征页波形进度演示、
-战斗屏 HUD 按 tokens 着色。
+原本把 26 个组件逐个挂载、从头讲一遍的「组件图鉴」板块已整块移除——
+那是实验田自己的展示页，不是这个游戏该承担的事。
 
 ## 色彩方案 + 上传图片自动分析壁纸
 
@@ -508,9 +499,9 @@ Tailwind `transition-*` 原子类，选中态与按压态有了连续感。
 src/
 ├── drop-in/        实验田权威 44 文件（未改一字）
 ├── game/           纯逻辑层：config / soldiers / content / state / stats / progression / storage / battle/*
-├── app/            App.tsx（主题+路由+AmbientBackdrop）/ ComponentAtlas.tsx / screens/*
+├── app/            App.tsx（主题+路由+AmbientBackdrop）/ screens/*
 └── index.css       仅 @import "tailwindcss" + dark variant + @theme 字体映射
 public/wallpapers/  实验田 gh-pages 真源 3 张
-docs/               核查报告 + 截图证据 + 8 份 verify-*.mjs 专项脚本
+docs/               核查报告 + 截图证据 + verify-*.mjs 专项脚本
 scripts/            logic-check.cjs / logic-check-innovation.cjs / logic-check-depth.cjs
 ```

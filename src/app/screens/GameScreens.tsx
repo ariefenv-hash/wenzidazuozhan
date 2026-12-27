@@ -357,9 +357,18 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
     if (!snap.shopOffers.length) { prog.refreshShop(true); }
     return <div className="space-y-6">
       <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub="金币购买兵种碎片，刷新货架 60 金">商店</Title>
-      <div className="flex flex-wrap gap-3">
-        <RButton theme={theme} onClick={() => act(prog.refreshShop())}>刷新货架（60 金）</RButton>
-        <Chip theme={theme} active>金币 {snap.resources.gold}</Chip>
+      {/* 花钱的地方把数字做主：中文标签小、数额用 numeric 字体 + tabular-nums 放大，
+          解决汉字与拉丁数字混排视觉不等高，也让「还剩多少 / 花多少」一眼可见 */}
+      <div className="flex flex-wrap items-center gap-3">
+        <RButton theme={theme} onClick={() => act(prog.refreshShop())}>刷新货架（
+          <span style={{ fontFamily: ctx.decor.font('numeric'), fontVariantNumeric: 'tabular-nums',
+            fontWeight: 800, fontSize: 16 }}>60</span> 金）</RButton>
+        <div data-gold-balance className="flex items-center gap-2 rounded-full border px-4 py-1.5"
+          style={{ backgroundColor: theme.primaryContainer, borderColor: theme.outlineVariant }}>
+          <span className="text-xs font-medium" style={{ color: theme.onPrimaryContainer }}>金币</span>
+          <span style={{ color: theme.onPrimaryContainer, fontFamily: ctx.decor.font('numeric'),
+            fontVariantNumeric: 'tabular-nums', fontSize: 20, fontWeight: 800, lineHeight: 1 }}>{snap.resources.gold}</span>
+        </div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {snap.shopOffers.map((o, i) => {
@@ -367,10 +376,16 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
           return <Panel key={i} theme={theme} className="space-y-2">
             <div className="flex items-center gap-3">
               <span className="text-4xl font-black" style={{ color: theme.primary }}>{s?.name}</span>
-              <span className="text-sm" style={{ color: theme.onSurfaceVariant }}>碎片 ×{o.amount}</span>
+              <span className="text-sm" style={{ color: theme.onSurfaceVariant }}>碎片
+                <span style={{ fontFamily: ctx.decor.font('numeric'), fontVariantNumeric: 'tabular-nums',
+                  fontWeight: 700 }}> ×{o.amount}</span></span>
             </div>
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>{s?.rarityLabel} · {s?.type}</div>
-            <RButton theme={theme} filled onClick={() => act(prog.buyOffer(i))}>{o.goldCost} 金</RButton>
+            <RButton theme={theme} filled onClick={() => act(prog.buyOffer(i))}>
+              <span style={{ fontFamily: ctx.decor.font('numeric'), fontVariantNumeric: 'tabular-nums',
+                fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>{o.goldCost}</span>
+              <span className="text-xs font-semibold" style={{ marginLeft: 4 }}>金</span>
+            </RButton>
           </Panel>;
         })}
         {!snap.shopOffers.length && <div className="text-sm" style={{ color: theme.onSurfaceVariant }}>货架已空，点「刷新货架」补货</div>}
@@ -610,7 +625,6 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             10 套色彩方案、上传图片自动分析壁纸，都在「取色」页，由实验田 AmbientBackdrop 组件承载。
           </p>
           <RButton theme={theme} onClick={() => ctx.go('theme')}>前往取色</RButton>
-          <RButton theme={theme} onClick={() => ctx.go('atlas')}>组件图鉴（全部 26 个组件）</RButton>
         </Panel>
       </div>
 
