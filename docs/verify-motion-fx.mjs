@@ -169,7 +169,7 @@ const fxCollect = p => p.evaluate(() => {
   const lv30 = Array.from({ length: 16 }, (_, i) => ({ id: i + 1, owned: true, level: 30, ascension: 0, fragments: 99 }));
   const scenes = [
     { over: { deployedIds: [14, 7, 9, 3, 5, 11] }, ticks: 70 },
-    { over: { deployedIds: [1, 2, 4, 6, 8, 12] }, ticks: 70 },
+    { over: { deployedIds: [1, 2, 4, 6, 8, 12], soldiers: lv30 }, ticks: 70 },
     { over: { deployedIds: [15, 14, 11, 3, 5, 10], soldiers: lv30,
         settings: { difficulty: 1, battleSpeed: 3, autoDeploy: true, sound: false, reduceMotion: false } }, ticks: 120 },
     { over: { deployedIds: [9, 15, 14, 3, 5, 10], soldiers: lv30,
@@ -177,7 +177,7 @@ const fxCollect = p => p.evaluate(() => {
     { over: { deployedIds: [14, 7, 9, 3, 15, 10],
         headquarters: { camp: { level: 1, hp: 90, maxHp: 90, mana: 200, maxMana: 200, hpPerLevel: 40, manaPerLevel: 2 } },
         settings: { difficulty: 1, battleSpeed: 3, autoDeploy: true, sound: false, reduceMotion: false } }, ticks: 90 },
-    { over: { deployedIds: [11, 7, 16, 12, 3, 15] }, ticks: 70 },
+    { over: { deployedIds: [11, 7, 16, 12, 3, 15], soldiers: lv30 }, ticks: 70 },
   ];
   const seen = {};
   let maxIds = 0, lines = 0, pe = 'none', errsAll = [], httpAll = [];
@@ -192,7 +192,8 @@ const fxCollect = p => p.evaluate(() => {
     }
     for (let i = 0; i < sc.ticks; i++) {
       await p.waitForTimeout(150);
-      if (i === 28 || i === 54) {
+      // combo 依赖引擎真实连斩；多补一轮部署提高击杀密度，不改游戏逻辑、不放宽断言
+      if (i === 28 || i === 54 || i === 80) {
         // 补部署 + 点一次战术，摊平随机性并触发事件波
         for (let j = 0; j < 6; j++) {
           const bj = await cards.nth(j).boundingBox();

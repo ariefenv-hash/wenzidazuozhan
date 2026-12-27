@@ -143,7 +143,11 @@ async function page(w, h) {
     const bar = document.querySelector('[data-nav="bar"]');
     return {
       headerText: hdr?.innerText.replace(/\n/g, ' | ') ?? '',
-      headerLeft: [...(hdr?.querySelectorAll('button, span') ?? [])].map(n => (n.getAttribute('aria-label') || n.textContent.trim())).filter(Boolean).slice(0, 6),
+      // 只数「可见」控件：≥840 专属的选关入口在移动端 display:none，
+      // 不应计入移动端顶栏的可见控件预算。
+      headerLeft: [...(hdr?.querySelectorAll('button, span') ?? [])]
+        .filter(n => n.getClientRects().length > 0)
+        .map(n => (n.getAttribute('aria-label') || n.textContent.trim())).filter(Boolean).slice(0, 6),
       barBtns: bar?.querySelectorAll('button').length ?? 0,
       themeLabel: document.querySelector('button[aria-label^="切换到"]')?.getAttribute('aria-label'),
       nativeRanges: document.querySelectorAll('input[type="range"]').length,

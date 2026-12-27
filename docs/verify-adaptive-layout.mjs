@@ -151,7 +151,7 @@ for (const [w, h, mode, bp, railW] of CASES) {
   const dark = await p.evaluate(() => {
     const bar = document.querySelector('nav[data-nav="bar"]');
     return { bg: getComputedStyle(bar).backgroundColor, body: getComputedStyle(document.body).backgroundColor,
-      label: getComputedStyle(document.querySelector('header span.text-xs')).color };
+      label: getComputedStyle(document.querySelector('header .text-xs') ?? document.querySelector('header button')).color };
   });
   const rgb = v => (v.match(/\d+/g) || []).map(Number);
   const dr = rgb(dark.bg), br = rgb(dark.body), lr = rgb(dark.label);

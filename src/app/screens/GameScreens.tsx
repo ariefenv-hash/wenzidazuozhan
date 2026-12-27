@@ -46,7 +46,9 @@ export function Title({ theme, children, sub, fontFamily, subFontFamily }:
 }
 export function RButton({ theme, children, onClick, filled = false, disabled = false, className = '' }:
   { theme: M3ThemeTokens; children: React.ReactNode; onClick: () => void; filled?: boolean; disabled?: boolean; className?: string }) {
-  return <AospRippleSurface className="rounded-full" color={hexToRgbaWave(theme.primary, theme.isDark ? 0.28 : 0.24)}>
+  // host 默认 block 会撑满父行，涟漪画布却按 host 全宽铺开；
+  // w-fit 让 host == 可见按钮尺寸，涟漪扩散严格落在按钮之内。
+  return <AospRippleSurface className="w-fit rounded-full" color={hexToRgbaWave(theme.primary, theme.isDark ? 0.28 : 0.24)}>
     <button type="button" onClick={onClick} disabled={disabled}
       className={`rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-40 ${className}`}
       style={{ backgroundColor: filled ? theme.primary : theme.secondaryContainer,
@@ -154,6 +156,7 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
             <RButton theme={theme} onClick={() => { ctx.setBattleMode('campaign'); ctx.setBattleLevel(Math.max(1, lvl - 1)); ctx.go('battle'); }}>
               重打上一关
             </RButton>
+            <RButton theme={theme} onClick={ctx.openLevelPicker}>选择关卡</RButton>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <Stat theme={theme} label="金币" value={snap.resources.gold} />
@@ -385,11 +388,13 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
                   fontWeight: 700 }}> ×{o.amount}</span></span>
             </div>
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>{s?.rarityLabel} · {s?.type}</div>
-            <RButton theme={theme} filled onClick={() => act(prog.buyOffer(i))}>
-              <span style={{ fontFamily: ctx.decor.font('numeric'), fontVariantNumeric: 'tabular-nums',
-                fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>{o.goldCost}</span>
-              <span className="text-xs font-semibold" style={{ marginLeft: 4 }}>金</span>
-            </RButton>
+            <div className="flex justify-center">
+              <RButton theme={theme} filled onClick={() => act(prog.buyOffer(i))}>
+                <span style={{ fontFamily: ctx.decor.font('numeric'), fontVariantNumeric: 'tabular-nums',
+                  fontSize: 18, fontWeight: 800, letterSpacing: '-0.01em' }}>{o.goldCost}</span>
+                <span className="text-xs font-semibold" style={{ marginLeft: 4 }}>金</span>
+              </RButton>
+            </div>
           </Panel>;
         })}
         {!snap.shopOffers.length && <div className="text-sm" style={{ color: theme.onSurfaceVariant }}>货架已空，点「刷新货架」补货</div>}

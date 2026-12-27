@@ -42,6 +42,7 @@ import { FileText, Sliders, Home, Inbox, Shield, MoreHorizontal, Shuffle, Sun, M
 import { M3ThemeTokens } from '../drop-in/aosp/dynamicColor';
 import { useSyncExternalStore } from 'react';
 import { subscribe, getSnapshot, notify, refreshBountiesIfNeeded } from '../game/state';
+import { CHAPTERS, chapterOf, isBossLevel, levelTitle } from '../game/content';
 import { loadGame } from '../game/storage';
 import { checkAchievements } from '../game/battle/engine';
 import { BattleMode } from '../game/battle/engine';
@@ -78,6 +79,8 @@ export interface AppCtx {
   setFxEnabled: (v: boolean) => void;
   /** 界面动效 / 触感反馈（WAAPI 一次性动画，与「减少动效」联动） */
   motion: MotionApi;
+  /** 打开具体关卡选择器（顶栏 / 出征屏共用同一入口） */
+  openLevelPicker: () => void;
 }
 
 /**
@@ -237,6 +240,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>('start');
   const [routeArg, setRouteArg] = useState<unknown>(null);
   const [toastText, setToastText] = useState<string | null>(null);
+  const [levelPickerOpen, setLevelPickerOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [battleMode, setBattleMode] = useState<BattleMode>('campaign');
   const [battleLevel, setBattleLevel] = useState(1);
@@ -247,6 +251,7 @@ export default function App() {
   const toastRef = useRef<HTMLDivElement | null>(null);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
+  const levelDialogRef = useRef<HTMLDivElement | null>(null);
   const prevDarkRef = useRef<boolean | null>(null);
   const nav = useAdaptiveNav();
   /** 成行等宽控件：按压走 MDC 整排联动挤压，不再让内容自己等比缩小 */
@@ -260,6 +265,15 @@ export default function App() {
   };
 
   useEffect(() => { loadGame(); refreshBountiesIfNeeded(); notify(); checkAchievements(); }, []);
+
+  // 选关对话框：一次性入场动效 + Esc 关闭（与 drawer / dialog 同一套 WAAPI 口径）
+  useEffect(() => {
+    if (!levelPickerOpen) return;
+    playScene(levelDialogRef.current, 'dialog-in', motion.active);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setLevelPickerOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [levelPickerOpen, motion.active]);
 
   const theme = useMemo(() => resolveTheme(config, isDark), [config, isDark]);
   // 实验田 resolveAccent 口径：lightWave 0.24 / darkWave 0.28，由 primary 现场派生
@@ -336,6 +350,7 @@ export default function App() {
   const ctx: AppCtx = {
     theme, isDark, config, setConfig, go, toast, battleMode, setBattleMode,
     battleLevel, setBattleLevel, telemetry, setTelemetry, rippleColor, decor, fxEnabled, setFxEnabled, motion,
+    openLevelPicker: () => setLevelPickerOpen(true),
   };
 
   const isRail = nav.mode === 'railCollapsed' || nav.mode === 'railExpanded';
@@ -395,10 +410,15 @@ export default function App() {
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <span className="hidden text-xs font-mono min-[840px]:inline"
-                style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric') }}>
-                {`第 ${snap.maxUnlockedLevel} 关`}
-              </span>
+              <button type="button" onClick={() => setLevelPickerOpen(true)}
+                data-level-picker-trigger aria-label="选择关卡" aria-haspopup="dialog"
+                title="选择具体关卡"
+                className="hidden items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-mono min-[840px]:inline-flex"
+                style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric'),
+                  borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLow }}>
+                {`第 ${battleLevel} 关`}
+                <span aria-hidden="true" style={{ color: theme.primary }}>▾</span>
+              </button>
               {/* 单个 IconButton：图标随当前主题切换，aria-label 明说即将切到哪一档 */}
               <button type="button" onClick={() => setIsDark(v => !v)}
                 aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
@@ -535,6 +555,74 @@ export default function App() {
           </div>)}
         </div>
       </div>}
+
+      {/* 具体关卡选择器：顶栏入口（≥840）与出征屏入口共用，按章节列出已解锁关卡 */}
+      {levelPickerOpen && !isBattle && (() => {
+        const maxLv = Math.max(1, snap.maxUnlockedLevel);
+        const levels = Array.from({ length: Math.min(maxLv, 60) }, (_, i) => i + 1);
+        const grouped = CHAPTERS.map(c => ({ chapter: c, items: levels.filter(n => n >= c.from && n <= c.to) }))
+          .filter(g => g.items.length > 0);
+        return <div data-level-dialog role="dialog" aria-modal="true" aria-label="选择关卡"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(0,0,0,0.32)' }}
+          onClick={() => setLevelPickerOpen(false)}>
+          <div ref={levelDialogRef}
+            className="max-h-[82dvh] w-full max-w-[540px] overflow-y-auto rounded-3xl border p-5"
+            style={{ backgroundColor: theme.surfaceContainerLow, borderColor: theme.outlineVariant }}
+            onClick={e => e.stopPropagation()}>
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-lg font-bold" style={{ fontFamily: decor.font('display') }}>选择关卡</div>
+                <div className="mt-0.5 text-xs" style={{ color: theme.onSurfaceVariant }}>
+                  已解锁至第 {maxLv} 关 · 点选任意一关直接出征
+                </div>
+              </div>
+              <button type="button" onClick={() => setLevelPickerOpen(false)}
+                aria-label="关闭选关" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
+                style={{ color: theme.onSurfaceVariant }}><CloseSmall /></button>
+            </div>
+            {grouped.map(({ chapter, items }) => <div key={chapter.id} className="mb-4">
+              <div className="mb-2 flex items-baseline gap-2">
+                <span className="text-sm font-bold" style={{ color: theme.primary }}>{chapter.title}</span>
+                <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>
+                  {chapter.from}–{chapter.to === 9999 ? '∞' : chapter.to} 关 · {chapter.subtitle}
+                </span>
+              </div>
+              <div className="grid grid-cols-5 gap-2 sm:grid-cols-8">
+                {items.map(n => {
+                  const current = n === battleLevel;
+                  const boss = isBossLevel(n);
+                  return <AospRippleSurface key={n} className="rounded-2xl" color={rippleColor}>
+                    <button type="button" data-level-option={n}
+                      aria-label={levelTitle(n)} aria-current={current ? 'true' : undefined}
+                      onClick={() => {
+                        setBattleMode('campaign'); setBattleLevel(n);
+                        setLevelPickerOpen(false); go('battle');
+                      }}
+                      className="flex h-11 w-full items-center justify-center rounded-2xl border text-sm font-bold"
+                      style={{ fontFamily: decor.font('numeric'),
+                        backgroundColor: current ? theme.primaryContainer
+                          : boss ? theme.tertiaryContainer : theme.surfaceContainer,
+                        color: current ? theme.onPrimaryContainer
+                          : boss ? theme.onTertiaryContainer : theme.onSurface,
+                        borderColor: current ? theme.primary : theme.outlineVariant }}>
+                      {n}{boss && <span className="ml-0.5 text-[9px]" aria-hidden="true">◆</span>}
+                    </button>
+                  </AospRippleSurface>;
+                })}
+              </div>
+            </div>)}
+            {maxLv > 60 && <div className="mb-2 text-xs" style={{ color: theme.onSurfaceVariant }}>
+              仅列出前 60 关，更高关卡请从出征页逐关推进。
+            </div>}
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setLevelPickerOpen(false)}
+                className="rounded-full px-4 py-2 text-sm font-semibold"
+                style={{ backgroundColor: theme.secondaryContainer, color: theme.onSecondaryContainer }}>取消</button>
+            </div>
+          </div>
+        </div>;
+      })()}
 
       {/* 仅用 Tailwind + theme tokens 的轻量提示 */}
       {toastText && (() => {

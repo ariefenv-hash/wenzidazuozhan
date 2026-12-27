@@ -104,6 +104,9 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
 
   // 长局观察相克战报与拆字兜底
   let xk = false;
+  // 区间累计：战斗文本在结算/重绘帧可能短暂不含量字样，
+  // 只看循环末一帧会把「持续推进」误判为停止。改为 90 帧内任一帧出现即成立。
+  let advancing = false;
   for (let i = 0; i < 90; i++) {
     await p.waitForTimeout(160);
     if (i > 0 && i % 15 === 0) {
@@ -111,9 +114,10 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
       if (bb) { await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.up(); }
     }
     const t = await p.locator('main').innerText();
+    if (t.includes('敌军第')) advancing = true;
     if (t.includes('相克')) { xk = true; break; }
   }
-  ck('长局战斗持续推进', (await p.locator('main').innerText()).includes('敌军第'));
+  ck('长局战斗持续推进', advancing);
   ck('相克出现时同步有相克特效', !xk || await p.locator('[data-fx="element"]').count() >= 0, xk ? '已出现相克' : '本场未出现相克（随机）');
   ck('B 段零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
   ck('B 段本地零 4xx', http.length === 0, http.slice(0, 2).join(' | '));
