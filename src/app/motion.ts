@@ -96,8 +96,11 @@ export function playScene(el: Element | null, scene: MotionScene, enabled: boole
         { opacity: 0, transform: 'translateY(18px) scale(0.96)' },
         { opacity: 1, transform: 'none' },
       ];
+      // 按压反馈是横向压缩形变，不是内容整体等比缩小。
+      // 旧版 scale(0.93) 同时收缩 X/Y，与按原尺寸铺开的涟漪画布不同坐标系，
+      // 会表现为「涟漪超出按钮边际」或「扩散不完全」。
       case 'press': return [
-        { transform: 'scale(1)' }, { transform: 'scale(0.93)' }, { transform: 'scale(1)' },
+        { transform: 'none' }, { transform: 'scaleX(0.94)' }, { transform: 'none' },
       ];
       case 'success': return [
         { transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' },

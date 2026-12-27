@@ -20,6 +20,7 @@ import { BattleFxLayer } from '../BattleFxLayer';
 import { Sliders } from '../../drop-in/icons';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
+import { useRowSqueeze } from '../rowSqueeze';
 import { TERRAINS, TERRAIN_GRID, terrainAt, glyphOf, strokesOf, TEMPO_BONUS,
   RADICAL_BONUS, GENERATE_BONUS } from '../../game/innovation';
 
@@ -86,6 +87,8 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   }, [ctx.battleMode, ctx.battleLevel]);
 
   const st = ref.current;
+  /** 手牌整排联动挤压：按下项变宽、相邻项变窄，行总宽守恒 */
+  const handSq = useRowSqueeze(st?.hand.length ?? 0, { baseWidth: 72, enabled: ctx.motion.active });
   const reduceMotion = snap.settings.reduceMotion;
   useEffect(() => {
     if (st?.gameOver && !resultShown) { setResultShown(true); saveGame(); }
@@ -192,7 +195,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
     <button type="button" onClick={() => setConsoleOpen(v => !v)}
       aria-label={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
       title={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
-      className="fixed right-[72px] top-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+      className="fixed right-[72px] top-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
       style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
         color: consoleOpen ? theme.primary : theme.onSurfaceVariant }}>
       <Sliders className="h-5 w-5" />
@@ -361,23 +364,25 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             <span className="text-sm font-bold">手牌 · 拖到我方半区落子</span>
             <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>轻点可快速落子</span>
           </div>
-          <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {st.hand.map(id => {
+          <div ref={handSq.rowRef} data-squeeze-row="hand" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {st.hand.map((id, hi) => {
               const s = SOLDIER_DATA.find(v => v.id === id);
               if (!s) return null;
               const affordable = st.mana >= s.manaCost;
-              return <AospRippleSurface color={ctx.rippleColor} key={id} className="shrink-0 rounded-2xl">
+              return <AospRippleSurface color={ctx.rippleColor} key={id} className="shrink-0 rounded-2xl"
+                style={{ width: `calc(72px + ${(handSq.deltas[hi] ?? 0).toFixed(2)}px)` }}>
                 <button type="button" disabled={!affordable}
                   aria-label={`${s.name}，${s.manaCost} 蓝，轻点或回车快速落子`}
-                  onPointerDown={e => beginDrag(id, e)}
+                  onPointerDown={e => { handSq.down(hi); beginDrag(id, e); }}
+                  onPointerUp={() => handSq.up(hi)} onPointerCancel={() => handSq.up(hi)}
+                  onPointerLeave={() => handSq.up(hi)}
                   onKeyDown={e => {
                     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); deployAt(id, { x: 0.5, y: 0.78 }, e.currentTarget); }
                   }}
                   onContextMenu={e => e.preventDefault()}
-                  className="relative flex h-[72px] w-[72px] flex-col items-center justify-center rounded-2xl border transition-all duration-150 active:scale-95 disabled:opacity-40"
+                  className="relative flex h-[72px] w-full flex-col items-center justify-center rounded-2xl border disabled:opacity-40"
                   style={{ backgroundColor: dragId === id ? theme.primaryContainer : theme.surfaceContainer,
                     borderColor: dragId === id ? theme.primary : theme.outlineVariant, color: theme.onSurface,
-                    transform: dragId === id ? 'scale(1.06)' : undefined,
                     boxShadow: dragId === id ? `0 4px 18px ${theme.primaryContainer}` : undefined,
                     touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
                   <span data-stroke-badge className="absolute right-1 top-1 rounded-full px-1 text-[9px] font-bold"
@@ -411,7 +416,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                   haptic(ctx.motion, 14);
                 }
               }}
-                className="w-full rounded-2xl border p-2 text-left transition-transform duration-150 active:scale-95"
+                className="w-full rounded-2xl border p-2 text-left"
                 style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
                 <div className="text-xs font-bold">{t.name} · {t.cost} 蓝</div>
                 <div className="text-[10px]" style={{ color: theme.onSurfaceVariant }}>{t.desc}</div>

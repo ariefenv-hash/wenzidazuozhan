@@ -23,6 +23,7 @@ import { bountyStats } from '../../game/state';
 import { AffixChips } from './ExpansionScreens';
 import { DECOR_MIXES } from '../decorFonts';
 import { playScene } from '../motion';
+import { useRowSqueeze } from '../rowSqueeze';
 import {
   GLYPH_PROFILES, WU_XING, FUSION_RECIPES, TERRAINS, TERRAIN_GRID,
   rollTerrainLayout, terrainSummary, wuXingRelation,
@@ -47,7 +48,7 @@ export function RButton({ theme, children, onClick, filled = false, disabled = f
   { theme: M3ThemeTokens; children: React.ReactNode; onClick: () => void; filled?: boolean; disabled?: boolean; className?: string }) {
   return <AospRippleSurface className="rounded-full" color={hexToRgbaWave(theme.primary, theme.isDark ? 0.28 : 0.24)}>
     <button type="button" onClick={onClick} disabled={disabled}
-      className={`rounded-full px-4 py-2 text-sm font-semibold transition-transform duration-150 active:scale-95 disabled:opacity-40 ${className}`}
+      className={`rounded-full px-4 py-2 text-sm font-semibold disabled:opacity-40 ${className}`}
       style={{ backgroundColor: filled ? theme.primary : theme.secondaryContainer,
         color: filled ? theme.onPrimary : theme.onSecondaryContainer }}>
       {children}
@@ -73,6 +74,9 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
   const [selected, setSelected] = useState<number | null>(null);
   const [runs, setRuns] = useState(() => rollRunes());
   const [detailOpen, setDetailOpen] = useState(false);
+
+  /** 动效演示行：3 项整排联动挤压，演示的正是「压缩形变」而非内容缩小 */
+  const demoSq = useRowSqueeze(3, { baseWidth: 108, enabled: ctx.motion.active });
 
   const act = (r: prog.ActionResult) => {
     ctx.toast(r.message);
@@ -668,12 +672,15 @@ export function GameScreens({ ctx, route, arg }: { ctx: AppCtx; route: Route; ar
               ariaLabel={aria} showIcons {...sp} />
           </div>)}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div ref={demoSq.rowRef} data-squeeze-row="demo" className="flex flex-wrap gap-2">
           {([['press', '按压'], ['success', '成功回弹'], ['shake', '无效抖动']] as const)
-            .map(([scene, label]) => <AospRippleSurface key={scene} className="rounded-full" color={ctx.rippleColor}>
+            .map(([scene, label], i) => <AospRippleSurface key={scene} className="rounded-full" color={ctx.rippleColor}
+              style={{ width: `calc(108px + ${demoSq.deltas[i]?.toFixed(2) ?? '0'}px)` }}>
               <button type="button" data-motion-demo={scene}
                 onClick={e => playScene(e.currentTarget, scene, ctx.motion.active)}
-                className="min-h-10 rounded-full border px-3 text-xs font-semibold transition-transform duration-150 active:scale-95"
+                onPointerDown={() => demoSq.down(i)} onPointerUp={() => demoSq.up(i)}
+                onPointerCancel={() => demoSq.up(i)} onPointerLeave={() => demoSq.up(i)}
+                className="min-h-10 w-full rounded-full border px-3 text-xs font-semibold"
                 style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer,
                   color: theme.onSurface }}>
                 试一下 · {label}

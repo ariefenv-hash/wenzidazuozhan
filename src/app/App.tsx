@@ -51,6 +51,7 @@ import { BattleScreen } from './screens/BattleScreen';
 import { useDecorFonts, DecorApi, DECOR_MIXES } from './decorFonts';
 import { readFxEnabled, FX_LS_KEY } from './battleFx';
 import { MotionApi, useMotion, useRouteEnter, playScene, haptic } from './motion';
+import { useRowSqueeze } from './rowSqueeze';
 
 export type Route = 'start' | 'troops' | 'battle' | 'hq' | 'shop' | 'trial' | 'arena'
   | 'codex' | 'settings' | 'theme' | 'scrolls' | 'formation' | 'recruit' | 'bounties';
@@ -179,7 +180,7 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
     style={{ backgroundColor: theme.surfaceContainer, borderColor: theme.outlineVariant }}>
     {/* rail 顶部：菜单/收起（官方 optional menu + 44dp 顶部空间） */}
     <button type="button" onClick={isExpanded ? onToggle : onMore} aria-label={isExpanded ? '收起侧边导航栏' : '展开侧边导航栏'}
-      className="mb-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
+      className="mb-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-full"
       style={{ color: theme.onSurfaceVariant }}>
       <Menu className="h-5 w-5" />
     </button>
@@ -194,8 +195,8 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
           <button type="button" onClick={() => go(n.id)} data-rail-item={n.id}
             aria-current={active ? 'page' : undefined}
             className={isExpanded
-              ? 'flex min-h-16 w-full items-center gap-3 rounded-full px-3 py-2.5 text-left transition-transform duration-150 active:scale-95'
-              : 'flex min-h-16 w-20 flex-col items-center justify-center gap-1 rounded-full transition-transform duration-150 active:scale-95'}
+              ? 'flex min-h-16 w-full items-center gap-3 rounded-full px-3 py-2.5 text-left'
+              : 'flex min-h-16 w-20 flex-col items-center justify-center gap-1 rounded-full'}
             style={{ color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant,
               backgroundColor: isExpanded && active ? theme.secondaryContainer : 'transparent' }}>
             <span data-active-indicator className={isExpanded
@@ -213,7 +214,7 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
     </div>)}
     {!isExpanded && <AospRippleSurface className="rounded-full" color={rippleColor}>
       <button type="button" onClick={onMore} aria-label="更多页面" aria-expanded={false}
-        className="flex min-h-16 w-20 flex-col items-center justify-center gap-1 rounded-full transition-transform duration-150 active:scale-95"
+        className="flex min-h-16 w-20 flex-col items-center justify-center gap-1 rounded-full"
         style={{ color: theme.onSurfaceVariant }}>
         <MoreHorizontal className="h-5 w-5" /><span className="text-xs font-medium">更多</span>
       </button>
@@ -248,6 +249,8 @@ export default function App() {
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const prevDarkRef = useRef<boolean | null>(null);
   const nav = useAdaptiveNav();
+  /** 成行等宽控件：按压走 MDC 整排联动挤压，不再让内容自己等比缩小 */
+  const barSq = useRowSqueeze(5, { enabled: motion.active });
   /** expanded rail 用户手动收起/展开（官方：collapsed 与 expanded 可在任意设备过渡） */
   const [railWide, setRailWide] = useState(true);
   const [fxEnabled, setFxEnabledState] = useState<boolean>(readFxEnabled);
@@ -363,7 +366,7 @@ export default function App() {
         {isBattle ? <header aria-label="战斗浮层控制"
           className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 p-3">
           <button type="button" onClick={() => go('start')} aria-label="返回出征" title="返回主菜单"
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
             style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
               color: theme.onSurfaceVariant }}>
             <ArrowLeft className="h-5 w-5" />
@@ -371,7 +374,7 @@ export default function App() {
           <button type="button" onClick={() => setIsDark(v => !v)}
             aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
             title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
             style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
               color: theme.onSurfaceVariant }}>
             {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
@@ -383,7 +386,7 @@ export default function App() {
             <div className="flex min-w-0 flex-1 items-center gap-1">
               {route !== 'start' && <button type="button" onClick={() => go('start')}
                 aria-label="返回出征"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 active:scale-90 min-[600px]:hidden"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full min-[600px]:hidden"
                 style={{ color: theme.onSurfaceVariant }}>
                 <ArrowLeft className="h-5 w-5" />
               </button>}
@@ -400,7 +403,7 @@ export default function App() {
               <button type="button" onClick={() => setIsDark(v => !v)}
                 aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
                 title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-                className="flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
+                className="flex h-12 w-12 items-center justify-center rounded-full"
                 style={{ color: theme.onSurfaceVariant }}>
                 {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
               </button>
@@ -423,7 +426,7 @@ export default function App() {
               const active = route === id;
               return <AospRippleSurface key={id} className="rounded-full" color={rippleColor}>
                 <button type="button" role="tab" aria-selected={active} onClick={() => go(id)}
-                  className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-transform duration-150 active:scale-95"
+                  className="flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
                   style={{ backgroundColor: active ? theme.secondaryContainer : theme.surfaceContainer,
                     color: active ? theme.onSecondaryContainer : theme.onSurfaceVariant }}>
                   {n.icon}{n.label}
@@ -454,15 +457,18 @@ export default function App() {
         className="fixed inset-x-0 bottom-0 z-40 border-t"
         style={{ backgroundColor: theme.surfaceContainer, borderColor: theme.outlineVariant,
           paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        <div className="mx-auto flex max-w-7xl items-stretch justify-around">
-          {BAR_IDS.map(id => {
+        <div ref={barSq.rowRef} data-squeeze-row="bar" className="mx-auto flex max-w-7xl items-stretch">
+          {BAR_IDS.map((id, i) => {
             const n = NAV.find(v => v.id === id)!;
             const active = route === id;
-            return <AospRippleSurface key={id} className="flex-1" color={rippleColor}>
+            return <AospRippleSurface key={id} className="min-w-0" color={rippleColor}
+              style={{ width: `calc(20% + ${barSq.deltas[i].toFixed(2)}px)` }}>
               <button type="button" onClick={() => go(id)} aria-current={active ? 'page' : undefined}
+                onPointerDown={() => barSq.down(i)} onPointerUp={() => barSq.up(i)}
+                onPointerCancel={() => barSq.up(i)} onPointerLeave={() => barSq.up(i)}
                 className={horizontalBar
-                  ? 'flex min-h-16 w-full flex-row items-center justify-center gap-2 px-1 transition-transform duration-150 active:scale-95'
-                  : 'flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 transition-transform duration-150 active:scale-95'}>
+                  ? 'flex min-h-16 w-full flex-row items-center justify-center gap-2 px-1'
+                  : 'flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1'}>
                 <span data-active-indicator className={horizontalBar
                   ? 'flex h-8 min-w-14 items-center justify-center rounded-full px-2'
                   : 'flex h-8 w-16 items-center justify-center rounded-full'}
@@ -475,12 +481,15 @@ export default function App() {
               </button>
             </AospRippleSurface>;
           })}
-          <AospRippleSurface className="flex-1" color={rippleColor}>
+          <AospRippleSurface className="min-w-0" color={rippleColor}
+            style={{ width: `calc(20% + ${barSq.deltas[4].toFixed(2)}px)` }}>
             <button type="button" onClick={openMore}
               aria-label="更多页面" aria-expanded={moreOpen}
+              onPointerDown={() => barSq.down(4)} onPointerUp={() => barSq.up(4)}
+              onPointerCancel={() => barSq.up(4)} onPointerLeave={() => barSq.up(4)}
               className={horizontalBar
-                ? 'flex min-h-16 w-full flex-row items-center justify-center gap-2 px-1 transition-transform duration-150 active:scale-95'
-                : 'flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1 transition-transform duration-150 active:scale-95'}>
+                ? 'flex min-h-16 w-full flex-row items-center justify-center gap-2 px-1'
+                : 'flex min-h-16 w-full flex-col items-center justify-center gap-1 px-1'}>
               <span className="flex h-8 min-w-14 items-center justify-center rounded-full px-2"
                 style={{ color: theme.onSurfaceVariant }}><Menu className="h-4 w-4" /></span>
               <span className="text-xs font-medium" style={{ color: theme.onSurfaceVariant }}>更多</span>
@@ -504,7 +513,7 @@ export default function App() {
             <span className="text-lg font-bold"
               style={{ color: theme.onSurface, fontFamily: decor.font('display') }}>全部页面</span>
             <button type="button" onClick={closeMore}
-              aria-label="关闭更多页面" className="flex h-12 w-12 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
+              aria-label="关闭更多页面" className="flex h-12 w-12 items-center justify-center rounded-full"
               style={{ color: theme.onSurfaceVariant }}><CloseSmall /></button>
           </div>
           {(['main', 'progress', 'system'] as const).map(g => <div key={g} className="mb-4">
@@ -515,7 +524,7 @@ export default function App() {
                 return <AospRippleSurface key={n.id} className="rounded-2xl" color={rippleColor}>
                   <button type="button" onClick={() => go(n.id)}
                     aria-current={active ? 'page' : undefined}
-                    className="flex min-h-14 w-full items-center gap-2 rounded-2xl px-3 text-sm font-medium transition-transform duration-150 active:scale-95"
+                    className="flex min-h-14 w-full items-center gap-2 rounded-2xl px-3 text-sm font-medium"
                     style={{ backgroundColor: active ? theme.secondaryContainer : theme.surfaceContainer,
                       color: active ? theme.onSecondaryContainer : theme.onSurface }}>
                     {n.icon}{n.label}
