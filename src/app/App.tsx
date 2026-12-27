@@ -11,9 +11,16 @@
  *  · 涟漪色由 theme.primary 经 hexToRgbaWave 派生（实验田 resolveAccent 的
  *    lightWave 0.24 / darkWave 0.28 口径），随配色方案与明暗同步，不再用
  *    AospRippleSurface 的 DEFAULT_WAVE_COLOR 固定蓝紫；
- *  · 右上角开关加可见「明亮 / 暗色」标签与 Sun / Moon；
+ *  · 右上角改为单个 Sun / Moon IconButton（aria-label 明说目标档位）；
  *  · 紧凑窗口改底部 Navigation Bar（4 主目的地 + 更多抽屉），桌面分组顶栏；
  *    触摸目标 ≥48dp、安全区、tab highlight 收敛。
+ *
+ * 战斗全屏沉浸层轮：
+ *  · route=battle 时撤掉主菜单外壳（rail / bar / 常规顶栏 / 更多抽屉），
+ *    main 铺满 100dvh，只留 3 枚悬浮关键按钮（返回 / 控制台开合 / 主题）；
+ *  · 棋盘与手牌收进同一块连续舞台面板（手牌是底边托盘，不再单独一栏），
+ *    战术 / 战报 / 撤退改为不占布局的浮层控制台，桌面默认展开、紧凑屏默认收起；
+ *  · 非战斗屏一切照旧，主题派生与游戏逻辑零改动。
  *
  * 自适应排版轮（按 Android 窗口大小类别 / androidx NavigationSuiteScaffoldDefaults）：
  *  · 断点 600 / 840 / 1200 / 1600，按视口宽度与高度判定，不做 isTablet 逻辑；
@@ -331,24 +338,46 @@ export default function App() {
 
   const isRail = nav.mode === 'railCollapsed' || nav.mode === 'railExpanded';
   const isBar = !isRail;
+  /** 战斗是一层独立体验：撤掉主菜单外壳，只留悬浮的关键按钮，内容铺满视口 */
+  const isBattle = route === 'battle';
   /** 当前实际轨宽状态：≥840 默认 expanded，用户可收起为 collapsed */
   const railExpanded = nav.mode === 'railExpanded' && railWide;
   const horizontalBar = nav.mode === 'barMedium';
   const currentLabel = ROUTE_LABEL[route] ?? NAV.find(n => n.id === route)?.label ?? '出征';
 
   return (
-    <div className={isRail
-      ? 'relative z-10 flex min-h-screen font-sans transition-colors duration-300'
-      : 'relative z-10 min-h-screen font-sans transition-colors duration-300'}
+    <div className={isBattle
+      ? 'relative z-10 h-[100dvh] overflow-hidden font-sans transition-colors duration-300'
+      : isRail
+        ? 'relative z-10 flex min-h-screen font-sans transition-colors duration-300'
+        : 'relative z-10 min-h-screen font-sans transition-colors duration-300'}
       style={{ color: theme.onSurface, WebkitTapHighlightColor: 'transparent', touchAction: 'manipulation' }}
-      data-nav-mode={nav.mode} data-breakpoint={nav.bp}>
+      data-nav-mode={nav.mode} data-breakpoint={nav.bp}
+      data-immersive={isBattle ? 'battle' : undefined}>
 
-      {isRail && <AdaptiveRail ctx={ctx} route={route} mode={nav.mode} expanded={railWide}
+      {isRail && !isBattle && <AdaptiveRail ctx={ctx} route={route} mode={nav.mode} expanded={railWide}
         onToggle={() => setRailWide(v => !v)} onMore={openMore} />}
 
-      <div className={isRail ? 'flex min-w-0 flex-1 flex-col' : 'contents'}
-        style={isRail ? { paddingLeft: railExpanded ? 240 : 96 } : undefined}>
-        <header className="sticky top-0 z-40 border-b backdrop-blur-md"
+      <div className={isRail && !isBattle ? 'flex min-w-0 flex-1 flex-col' : 'contents'}
+        style={isRail && !isBattle ? { paddingLeft: railExpanded ? 240 : 96 } : undefined}>
+        {/* 战斗态：沉浸式浮层。没有顶栏条、没有标题、没有导航，只留两枚关键按钮 */}
+        {isBattle ? <header aria-label="战斗浮层控制"
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 p-3">
+          <button type="button" onClick={() => go('start')} aria-label="返回出征" title="返回主菜单"
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+            style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+              color: theme.onSurfaceVariant }}>
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <button type="button" onClick={() => setIsDark(v => !v)}
+            aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+            title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+            style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+              color: theme.onSurfaceVariant }}>
+            {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+          </button>
+        </header> : <header className="sticky top-0 z-40 border-b backdrop-blur-md"
           style={{ backgroundColor: theme.surfaceContainer + 'ee', borderColor: theme.outlineVariant }}>
           <div className="mx-auto flex w-full max-w-[1080px] items-center justify-between gap-3 px-4 py-2.5">
             {/* 移动端(<600px) 左侧只显示当前页面名或返回按钮；品牌只在侧栏顶部 / 首页出现一次 */}
@@ -378,13 +407,15 @@ export default function App() {
               </button>
             </div>
           </div>
-        </header>
+        </header>}
 
-        <main className={[
-          'mx-auto w-full px-4 pt-5 sm:px-5 min-[840px]:px-6 min-[840px]:pt-6',
-          route === 'battle' ? 'max-w-[1680px]' : 'max-w-[1080px]',
-          route === 'battle' ? 'pb-4' : (isBar ? 'pb-28' : 'pb-10'),
-        ].join(' ')}>
+        <main className={isBattle
+          ? 'fixed inset-0 z-10 h-[100dvh] w-screen max-w-none overflow-hidden p-0'
+          : [
+            'mx-auto w-full px-4 pt-5 sm:px-5 min-[840px]:px-6 min-[840px]:pt-6',
+            'max-w-[1080px]',
+            isBar ? 'pb-28' : 'pb-10',
+          ].join(' ')}>
           {/* 进度 / 次级页面合并为父屏内的子标签页，不再各占侧栏一项 */}
           {PROGRESS_ROUTES.includes(route) && <div role="tablist" aria-label="进度与总部子页面"
             className="mb-5 flex flex-wrap gap-2">
@@ -424,7 +455,7 @@ export default function App() {
       </div>
 
       {/* Compact 宽度 / Compact 高度 → 底部 Navigation Bar：4 主目的地 + 更多 */}
-      {isBar && <nav aria-label="底部导航" data-nav="bar" data-bar={nav.mode}
+      {isBar && !isBattle && <nav aria-label="底部导航" data-nav="bar" data-bar={nav.mode}
         className="fixed inset-x-0 bottom-0 z-40 border-t"
         style={{ backgroundColor: theme.surfaceContainer, borderColor: theme.outlineVariant,
           paddingBottom: 'env(safe-area-inset-bottom)' }}>
@@ -464,7 +495,7 @@ export default function App() {
       </nav>}
 
       {/* 更多：bar 模式底部 sheet；rail 模式 modal expanded rail（M3E 取代 navigation drawer） */}
-      {moreOpen && <div ref={scrimRef} data-drawer="scrim"
+      {moreOpen && !isBattle && <div ref={scrimRef} data-drawer="scrim"
         className={`fixed inset-0 z-50 flex ${isRail ? 'items-stretch justify-start' : 'items-end'}`}
         style={{ backgroundColor: 'rgba(0,0,0,0.32)' }} onClick={closeMore}>
         <div ref={sheetRef} data-drawer="sheet" data-drawer-kind={isRail ? 'rail' : 'sheet'}
@@ -504,7 +535,7 @@ export default function App() {
       {/* 仅用 Tailwind + theme tokens 的轻量提示 */}
       {toastText && (
         <div ref={toastRef} role="status" data-toast-stage={toastText}
-          className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${isBar ? 'bottom-24' : 'bottom-6'}`}
+          className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${isBar && !isBattle ? 'bottom-24' : 'bottom-6'}`}
           style={{ backgroundColor: theme.inverseSurface, color: theme.inverseOnSurface }}>
           {toastText}
         </div>

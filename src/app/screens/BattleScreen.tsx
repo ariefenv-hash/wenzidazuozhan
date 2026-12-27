@@ -17,6 +17,7 @@ import { saveGame } from '../../game/storage';
 import { affixView } from '../../game/battle/engine';
 import { Panel, RButton } from './GameScreens';
 import { BattleFxLayer } from '../BattleFxLayer';
+import { Sliders } from '../../drop-in/icons';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
 import { TERRAINS, TERRAIN_GRID, terrainAt, glyphOf, strokesOf, TEMPO_BONUS,
@@ -37,6 +38,16 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   // 跟手拖影：记录原始 client 坐标，与棋盘归一化 ghost 并行，不互相干扰
   const [dragClient, setDragClient] = useState<{ x: number; y: number } | null>(null);
   const [resultShown, setResultShown] = useState(false);
+  /** 战术控制台是浮层，不参与舞台布局；桌面默认展开、紧凑屏默认收起 */
+  const [consoleOpen, setConsoleOpen] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 1024);
+  // 窗口跨过 1024 断点时回到该档默认值：桌面缩到手机不会让抽屉压住手牌托盘
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => setConsoleOpen(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const rafRef = useRef<number | null>(null);
   // 特效追踪器：纯观察式抽头，挂在战斗引擎既有的那一条 rAF 上，不新增循环
   const fxRef = useRef(createFxTracker());
@@ -175,13 +186,23 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const enemyHp = st.enemyBase.chars.reduce((n, c) => n + Math.max(0, c.hp), 0);
   const enemyMax = st.enemyBase.chars.reduce((n, c) => n + c.maxHp, 0);
 
-  return <div className="space-y-5">
-    {/* 顶栏已承载页面标题与关卡信息，战场上方不再重复一行 Title，
-        回收的垂直空间留给棋盘与手牌托盘（1280×900 内整盘可见）。 */}
-    <div className="grid gap-4 lg:grid-cols-12">
-      {/* 战场 */}
-      <div className="min-w-0 lg:col-span-8 space-y-3">
-        <Panel theme={theme} className="space-y-3">
+  return <div data-battle-stage
+    className="relative h-[100dvh] min-h-0 px-3 pb-3 pt-[84px] [--board-h:min(46dvh,420px)] lg:[--board-h:min(56dvh,560px)]">
+    {/* 战斗即独立一层：主菜单外壳已撤，只留 3 枚悬浮关键按钮（返回 / 控制台 / 主题） */}
+    <button type="button" onClick={() => setConsoleOpen(v => !v)}
+      aria-label={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
+      title={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
+      className="fixed right-[72px] top-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md transition-transform duration-150 active:scale-90"
+      style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+        color: consoleOpen ? theme.primary : theme.onSurfaceVariant }}>
+      <Sliders className="h-5 w-5" />
+    </button>
+
+    {/* 连续舞台：战场信息与手牌托盘收在同一块面板里，不再上下两栏割裂 */}
+    <Panel theme={theme}
+      className={consoleOpen
+        ? 'flex h-full min-h-0 flex-col gap-3 lg:mr-[364px]'
+        : 'flex h-full min-h-0 flex-col gap-3'}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
             style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('numeric') }}>
             <span>蓝 {Math.floor(st.mana)}/{st.maxMana}</span>
@@ -237,7 +258,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           <div
             ref={boardRef}
             className="relative overflow-hidden rounded-2xl border"
-            style={{ height: 'min(50vh, 520px)', aspectRatio: '3 / 4', maxWidth: '100%',
+            style={{ height: 'var(--board-h)', aspectRatio: '3 / 4', maxWidth: '100%',
               backgroundColor: theme.surfaceContainerHighest, borderColor: theme.outlineVariant, touchAction: 'none' }}
             >
             {/* 九宫地形：玩法信息层（纯矩形格 + 名称角标），不是形状库背景装饰 */}
@@ -333,10 +354,9 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             </div>
             <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>敌方 {Math.round(enemyHp)}/{enemyMax}</div>
           </div>
-        </Panel>
-
-        {/* 手牌 */}
-        <Panel theme={theme}>
+        {/* 手牌是舞台底边的连续托盘，不再单独一栏卡片 */}
+        <div data-hand-tray className="mt-auto border-t pt-2"
+          style={{ borderColor: theme.outlineVariant }}>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <span className="text-sm font-bold">手牌 · 拖到我方半区落子</span>
             <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>轻点可快速落子</span>
@@ -369,11 +389,16 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
               </AospRippleSurface>;
             })}
           </div>
-        </Panel>
-      </div>
+        </div>
+    </Panel>
 
-      {/* 战术 / 日志 */}
-      <div className="min-w-0 lg:col-span-4 space-y-4">
+      {/* 控制台浮层：桌面贴右侧、紧凑屏为底部抽屉，均不占舞台布局 */}
+      {consoleOpen && <>
+        <div data-console-scrim className="fixed inset-0 z-20 lg:hidden"
+          style={{ backgroundColor: 'rgba(0,0,0,0.32)' }} onClick={() => setConsoleOpen(false)} />
+        <div data-battle-console aria-label="战术控制台"
+          className="fixed inset-x-3 bottom-3 z-30 max-h-[70dvh] space-y-3 overflow-y-auto rounded-3xl border p-4 backdrop-blur-md lg:inset-x-auto lg:bottom-3 lg:right-3 lg:top-[84px] lg:max-h-none lg:w-[340px]"
+          style={{ backgroundColor: theme.surfaceContainer + 'f2', borderColor: theme.outlineVariant }}>
         <Panel theme={theme} className="space-y-2">
           <div className="text-sm font-bold">战术指令</div>
           <div className="grid grid-cols-2 gap-2">
@@ -408,8 +433,8 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           </div>
         </Panel>
         <RButton theme={theme} onClick={() => ctx.go('start')}>撤退回主菜单</RButton>
-      </div>
-    </div>
+        </div>
+      </>}
 
     {/* 跟手拖影：fixed 层，pointer-events-none，不拦指针流 */}
     {dragId !== null && dragClient && <div data-drag-echo

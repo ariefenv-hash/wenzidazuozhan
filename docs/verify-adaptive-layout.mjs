@@ -173,7 +173,14 @@ for (const [w, h, mode, bp, railW] of CASES) {
   ck('Large 主内容干净最大宽度居中', (await p.evaluate(() => { const r = document.querySelector('main').getBoundingClientRect(); return r.width <= 1080 && Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 140; })));
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(650);
   ck(' battle 路由收起辅助窗格保棋盘全宽', await p.locator('[data-supporting-pane]').count() === 0);
-  ck('战斗屏仍为左侧 expanded rail', (await geom(p)).rail?.state === 'expanded');
+  ck('战斗屏进入全屏沉浸层（外壳导航全撤）',
+    (await p.locator('[data-immersive="battle"]').count()) === 1
+    && (await p.locator('[data-nav="rail"]').count()) === 0
+    && (await p.locator('[data-nav="bar"]').count()) === 0);
+  ck('战斗态 main 铺满视口', await p.evaluate(() => {
+    const r = document.querySelector('main').getBoundingClientRect();
+    return r.left === 0 && r.top === 0 && Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2;
+  }));
   await ctx.close();
 }
 
