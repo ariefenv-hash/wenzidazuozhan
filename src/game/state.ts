@@ -97,7 +97,8 @@ export function createInitialState(): GameState {
     affixesSeen: [],
     lastMvpDamage: 0,
     innovation: { fusions: 0, fusionChars: [], terrainsSeen: [] as TerrainId[],
-      elementalStrikes: 0, radicalBest: 0, generateBest: 0, tempoChains: 0 },
+      elementalStrikes: 0, radicalBest: 0, generateBest: 0, tempoChains: 0,
+      tier2Fusions: 0, inkStrikes: 0 },
   };
 }
 
@@ -143,6 +144,7 @@ export function formationModifiers(): RuneModifiers {
     if (b.aspd) m.aspd *= 1 + b.aspd;
     if (b.ms) m.ms *= 1 + b.ms;
     if (b.critRate) m.critRate += b.critRate;
+    if (b.critDmg) m.critDmg += b.critDmg;
     if (b.manaRegen) m.manaRegen += b.manaRegen;
     if (b.damageReduce) m.damageReduce += b.damageReduce;
   }
@@ -178,6 +180,7 @@ export function expansionAchievementContext() {
     recruits: game.recruits,
     bountiesClaimed: game.bountiesClaimed,
     formationId: game.formationId,
+    formationsUsedCount: Array.isArray(game.formationsUsed) ? game.formationsUsed.length : 1,
     affixesSeen: game.affixesSeen.length,
     mvpDamage: game.lastMvpDamage,
   };

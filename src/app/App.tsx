@@ -210,7 +210,7 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
               {n.icon}
             </span>
             <span className={isExpanded ? 'text-sm font-medium' : 'text-xs font-medium'}
-              style={{ color: active ? theme.secondary : theme.onSurfaceVariant }}>{n.label}</span>
+              style={{ color: isExpanded && active ? theme.onSecondaryContainer : active ? theme.secondary : theme.onSurfaceVariant }}>{n.label}</span>
           </button>
         </AospRippleSurface>;
       })}
@@ -225,17 +225,34 @@ function AdaptiveRail({ ctx, route, mode, expanded, onToggle, onMore }: RailProp
   </nav>;
 }
 
-export default function App() {
-  const [isDark, setIsDark] = useState(false);
-  // 默认种子取应用图标底层「⑤ 左右双色分区」色板的 Primary 40（#00687A）：
-  // 由它经 buildM3Theme(HCT, tonal_spot) 现场派生整套 M3 roles，与图标同源。
-  // 不动 drop-in 权威版（44/44 一致性守），只在宿主层覆盖初始 config。
-  const [config, setConfig] = useState<LabConfigState>({
+const THEME_PREF_KEY = 'words-war-m3e-theme-v1';
+
+function readThemePref(): { isDark: boolean; config: LabConfigState } {
+  const baseConfig: LabConfigState = {
     ...DEFAULT_LAB_CONFIG,
     presetId: '__ambient',
     customAccentHex: '#00687A',
-    customAccentLabel: '冰青 · Split',
-  });
+    customAccentLabel: '冰青（双色分区）',
+  };
+  try {
+    const raw = localStorage.getItem(THEME_PREF_KEY);
+    if (!raw) return { isDark: false, config: baseConfig };
+    const parsed = JSON.parse(raw) as { isDark?: boolean; config?: Partial<LabConfigState> };
+    return {
+      isDark: Boolean(parsed.isDark),
+      config: parsed.config ? { ...baseConfig, ...parsed.config } : baseConfig,
+    };
+  } catch {
+    return { isDark: false, config: baseConfig };
+  }
+}
+
+export default function App() {
+  const [initialPref] = useState(readThemePref);
+  const [isDark, setIsDark] = useState(initialPref.isDark);
+  // 默认种子取应用图标底层「⑤ 左右双色分区」色板的 Primary 40（#00687A）：
+  // 由它经 buildM3Theme(HCT, tonal_spot) 现场派生整套 M3 roles，与图标同源。
+  const [config, setConfig] = useState<LabConfigState>(initialPref.config);
   const [telemetry, setTelemetry] = useState<FrameworkUniformSnapshot | null>(null);
   const [route, setRoute] = useState<Route>('start');
   const [routeArg, setRouteArg] = useState<unknown>(null);
@@ -248,7 +265,8 @@ export default function App() {
   const decor = useDecorFonts();
   const motion = useMotion(snap.settings.reduceMotion);
   const stageRef = useRouteEnter(route, motion.active);
-  const toastRef = useRef<HTMLDivElement | null>(null);
+  const toastRef = useRef<HTMLButtonElement | null>(null);
+  const toastTimersRef = useRef<{ out?: number; clear?: number }>({});
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const scrimRef = useRef<HTMLDivElement | null>(null);
   const levelDialogRef = useRef<HTMLDivElement | null>(null);
@@ -265,6 +283,12 @@ export default function App() {
   };
 
   useEffect(() => { loadGame(); refreshBountiesIfNeeded(); notify(); checkAchievements(); }, []);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(THEME_PREF_KEY, JSON.stringify({ isDark, config }));
+    } catch { /* 忽略 */ }
+  }, [isDark, config]);
 
   // 选关对话框：一次性入场动效 + Esc 关闭（与 drawer / dialog 同一套 WAAPI 口径）
   useEffect(() => {
@@ -315,11 +339,25 @@ export default function App() {
     pairs.forEach(([k, v]) => root.style.setProperty('--md-sys-color-' + k, v));
   }, [isDark, theme, motion.active]);
 
+  const dismissToast = () => {
+    if (toastTimersRef.current.out) window.clearTimeout(toastTimersRef.current.out);
+    if (toastTimersRef.current.clear) window.clearTimeout(toastTimersRef.current.clear);
+    setToastText(null);
+  };
   const toast = (msg: string) => {
+    if (toastTimersRef.current.out) window.clearTimeout(toastTimersRef.current.out);
+    if (toastTimersRef.current.clear) window.clearTimeout(toastTimersRef.current.clear);
     setToastText(msg);
     haptic(motion);
-    window.setTimeout(() => playScene(toastRef.current, 'toast-out', motion.active), 2420);
-    window.setTimeout(() => setToastText(v => (v === msg ? null : v)), 2600);
+    const dur = Math.min(5400, Math.max(2600, msg.length * 95));
+    toastTimersRef.current.out = window.setTimeout(
+      () => playScene(toastRef.current, 'toast-out', motion.active),
+      dur - 180,
+    );
+    toastTimersRef.current.clear = window.setTimeout(
+      () => setToastText(v => (v === msg ? null : v)),
+      dur,
+    );
   };
   useEffect(() => {
     if (toastText) playScene(toastRef.current, 'toast-in', motion.active);
@@ -380,53 +418,63 @@ export default function App() {
         {/* 战斗态：沉浸式浮层。没有顶栏条、没有标题、没有导航，只留两枚关键按钮 */}
         {isBattle ? <header aria-label="战斗浮层控制"
           className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 p-3">
-          <button type="button" onClick={() => go('start')} aria-label="返回出征" title="返回主菜单"
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
-            style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
-              color: theme.onSurfaceVariant }}>
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <button type="button" onClick={() => setIsDark(v => !v)}
-            aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-            title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-            className="pointer-events-auto flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
-            style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
-              color: theme.onSurfaceVariant }}>
-            {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-          </button>
+          <AospRippleSurface className="pointer-events-auto rounded-full" color={rippleColor}>
+            <button type="button" onClick={() => go('start')} aria-label="返回出征" title="返回主菜单"
+              className="flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+                color: theme.onSurfaceVariant, outlineColor: theme.primary }}>
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+          </AospRippleSurface>
+          <AospRippleSurface className="pointer-events-auto rounded-full" color={rippleColor}>
+            <button type="button" onClick={() => setIsDark(v => !v)}
+              aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+              title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+              className="flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+                color: theme.onSurfaceVariant, outlineColor: theme.primary }}>
+              {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+            </button>
+          </AospRippleSurface>
         </header> : <header className="sticky top-0 z-40 border-b backdrop-blur-md"
           style={{ backgroundColor: theme.surfaceContainer + 'ee', borderColor: theme.outlineVariant }}>
           <div className="mx-auto flex w-full max-w-[1080px] items-center justify-between gap-3 px-4 py-2.5">
             {/* 移动端(<600px) 左侧只显示当前页面名或返回按钮；品牌只在侧栏顶部 / 首页出现一次 */}
             <div className="flex min-w-0 flex-1 items-center gap-1">
-              {route !== 'start' && <button type="button" onClick={() => go('start')}
-                aria-label="返回出征"
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full min-[600px]:hidden"
-                style={{ color: theme.onSurfaceVariant }}>
-                <ArrowLeft className="h-5 w-5" />
-              </button>}
+              {route !== 'start' && <AospRippleSurface className="shrink-0 rounded-full min-[600px]:hidden" color={rippleColor}>
+                <button type="button" onClick={() => go('start')}
+                  aria-label="返回出征"
+                  className="flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2"
+                  style={{ color: theme.onSurfaceVariant, outlineColor: theme.primary }}>
+                  <ArrowLeft className="h-5 w-5" />
+                </button>
+              </AospRippleSurface>}
               <span className="truncate text-base font-semibold" style={{ color: theme.onSurface,
                 fontFamily: decor.font('display') }}>{currentLabel}</span>
             </div>
 
             <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={() => setLevelPickerOpen(true)}
-                data-level-picker-trigger aria-label="选择关卡" aria-haspopup="dialog"
-                title="选择具体关卡"
-                className="hidden items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-mono min-[840px]:inline-flex"
-                style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric'),
-                  borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLow }}>
-                {`第 ${battleLevel} 关`}
-                <span aria-hidden="true" style={{ color: theme.primary }}>▾</span>
-              </button>
+              <AospRippleSurface className="hidden rounded-full min-[840px]:inline-flex" color={rippleColor}>
+                <button type="button" onClick={() => setLevelPickerOpen(true)}
+                  data-level-picker-trigger aria-label="选择关卡" aria-haspopup="dialog"
+                  title="选择具体关卡"
+                  className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-mono tabular-nums focus-visible:outline-2"
+                  style={{ color: theme.onSurfaceVariant, fontFamily: decor.font('numeric'),
+                    borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLow, outlineColor: theme.primary }}>
+                  {`第 ${battleLevel} 关`}
+                  <span aria-hidden="true" style={{ color: theme.primary }}>▾</span>
+                </button>
+              </AospRippleSurface>
               {/* 单个 IconButton：图标随当前主题切换，aria-label 明说即将切到哪一档 */}
-              <button type="button" onClick={() => setIsDark(v => !v)}
-                aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-                title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
-                className="flex h-12 w-12 items-center justify-center rounded-full"
-                style={{ color: theme.onSurfaceVariant }}>
-                {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
-              </button>
+              <AospRippleSurface className="rounded-full" color={rippleColor}>
+                <button type="button" onClick={() => setIsDark(v => !v)}
+                  aria-label={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+                  title={isDark ? '切换到明亮主题' : '切换到暗色主题'}
+                  className="flex h-12 w-12 items-center justify-center rounded-full focus-visible:outline-2"
+                  style={{ color: theme.onSurfaceVariant, outlineColor: theme.primary }}>
+                  {isDark ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
+                </button>
+              </AospRippleSurface>
             </div>
           </div>
         </header>}
@@ -574,7 +622,7 @@ export default function App() {
               <div className="min-w-0">
                 <div className="text-lg font-bold" style={{ fontFamily: decor.font('display') }}>选择关卡</div>
                 <div className="mt-0.5 text-xs" style={{ color: theme.onSurfaceVariant }}>
-                  已解锁至第 {maxLv} 关 · 点选任意一关直接出征
+                  已解锁至第 {maxLv} 关
                 </div>
               </div>
               <button type="button" onClick={() => setLevelPickerOpen(false)}
@@ -582,11 +630,13 @@ export default function App() {
                 style={{ color: theme.onSurfaceVariant }}><CloseSmall /></button>
             </div>
             {grouped.map(({ chapter, items }) => <div key={chapter.id} className="mb-4">
-              <div className="mb-2 flex items-baseline gap-2">
+              <div className="mb-2 flex flex-wrap items-center gap-2">
                 <span className="text-sm font-bold" style={{ color: theme.primary }}>{chapter.title}</span>
-                <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>
-                  {chapter.from}–{chapter.to === 9999 ? '∞' : chapter.to} 关 · {chapter.subtitle}
+                <span className="rounded-full border px-2 py-0.5 text-[10px] font-mono tabular-nums"
+                  style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>
+                  {chapter.from}–{chapter.to === 9999 ? '∞' : chapter.to} 关
                 </span>
+                <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>{chapter.subtitle}</span>
               </div>
               <div className="grid grid-cols-5 gap-2 sm:grid-cols-8">
                 {items.map(n => {
@@ -628,15 +678,17 @@ export default function App() {
       {toastText && (() => {
         // 涉及花钱 / 补货的反馈更显眼：字号、字重、内边距加一档，数字等宽对齐
         const moneyTone = /购得|金币|金不足|刷新|货架|钻石|碎片/.test(toastText);
-        return <div ref={toastRef} role="status" data-toast-stage={toastText}
-          data-toast-tone={moneyTone ? 'money' : undefined}
-          className={`fixed left-1/2 z-50 -translate-x-1/2 rounded-full px-5 py-2.5 text-sm font-medium shadow-lg ${isBar && !isBattle ? 'bottom-24' : 'bottom-6'}`}
+        const longToast = toastText.length > 26;
+        return <button ref={toastRef} type="button" role="status" aria-live="polite"
+          onClick={dismissToast} title="点击收起"
+          data-toast-stage={toastText} data-toast-tone={moneyTone ? 'money' : undefined}
+          className={`fixed left-1/2 z-50 max-w-[min(92vw,520px)] -translate-x-1/2 cursor-pointer text-center text-sm font-medium leading-snug shadow-lg focus-visible:outline-2 ${longToast ? 'rounded-2xl px-4 py-3' : 'rounded-full px-5 py-2.5'} ${isBar && !isBattle ? 'bottom-24' : 'bottom-6'}`}
           style={{ backgroundColor: theme.inverseSurface, color: theme.inverseOnSurface,
             fontSize: moneyTone ? 15 : undefined, fontWeight: moneyTone ? 700 : undefined,
-            fontVariantNumeric: 'tabular-nums',
+            fontVariantNumeric: 'tabular-nums', outlineColor: theme.primary,
             padding: moneyTone ? '12px 24px' : undefined }}>
           {toastText}
-        </div>;
+        </button>;
       })()}
     </div>
   );

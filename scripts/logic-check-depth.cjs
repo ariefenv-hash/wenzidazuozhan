@@ -16,7 +16,8 @@ const out = [];
 const ck = (n, ok, d = '') => out.push({ n, ok: !!ok, detail: String(d) });
 
 // 1. 合体字档案：修掉「合字后五行回退土」
-ck('11 个合体字档案', I.FUSION_GLYPHS.length === 11, I.FUSION_GLYPHS.length);
+ck('15 个合体字档案（含 4 个二阶破境）', I.FUSION_GLYPHS.length === 15
+  && I.FUSION_GLYPHS.filter(g => g.structure === '品字').length >= 3, I.FUSION_GLYPHS.length);
 ck('档案与合字谱结果一一对应', I.FUSION_RECIPES.every(r => I.FUSION_GLYPHS.some(g => g.char === r.result))
   && I.FUSION_GLYPHS.every(g => I.FUSION_RECIPES.some(r => r.result === g.char)));
 ck('21 字兵种档案未并入合体字', I.GLYPH_PROFILES.length === 21
@@ -93,7 +94,7 @@ const ok2 = EN.deployById(st, 17, 0.4, 0.7);  // 木 4 画
 const ok3 = EN.deployById(st, 5, 0.5, 0.7);   // 奴 5 画
 ck('三次落子笔画递增成势', ok1 && ok2 && ok3 && st.tempo.chains === 1
   && st.metrics.tempoChains === 1 && st.timedBuffs.some(b => b.kind === 'tempo-up'));
-ck('成势写入战报', st.log.some(l => l.startsWith('笔势 ·') && l.includes('成势')));
+ck('成势写入战报', st.log.some(l => l.startsWith('笔势（') && l.includes('成势')));
 ck('成势后保留末字作下一链起点', st.tempo.count === 1 && st.tempo.last === 5);
 
 // 6. 伤害链真实生效（关掉暴击与技能干扰）
@@ -118,7 +119,14 @@ const withRadical = probe(mkUnit('杠', 0.53, 0.7)); // 同部首 木
 const withGenerate = probe(mkUnit('火', 0.53, 0.7)); // 木生火
 ck('同旁链真实抬伤', Math.abs(withRadical.dmg / alone.dmg - (1 + I.RADICAL_BONUS.perLink)) < 1e-9,
   `${alone.dmg} → ${withRadical.dmg}`);
-ck('相生链真实抬伤', Math.abs(withGenerate.dmg / alone.dmg - (1 + I.GENERATE_BONUS.perLink)) < 1e-9);
+// 字理新编升级：成语算子在战斗中实时生效，「木+火」触发「薪火相传」字理增伤 +12%，
+// 相生链期望倍率须显式乘上该成语系数，而非把它当噪声放宽容差。
+const genIdiomAmp = 1 + I.activeIdiomsForChars(['木', '火'])
+  .reduce((a, id) => a + (id.bonus.elementalAmp ?? 0), 0);
+ck('薪火相传实时生效', genIdiomAmp === 1.12
+  && I.activeIdiomsForChars(['木', '火']).some(id => id.id === 'xinhuo'));
+ck('相生链真实抬伤（含成语字理增伤）',
+  Math.abs(withGenerate.dmg / alone.dmg - (1 + I.GENERATE_BONUS.perLink) * genIdiomAmp) < 1e-9);
 ck('伤害结果携带链长', withRadical.radical === 2 && withGenerate.generate === 2);
 ck('题铭只放大相生链', (() => {
   const s = { units: [atk, mkUnit('火', 0.53, 0.7)], terrain: [],

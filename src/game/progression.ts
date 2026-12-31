@@ -19,7 +19,7 @@ export function deploySoldier(id: number): ActionResult {
   const s = SOLDIER_DATA.find(x => x.id === id);
   if (!s?.owned) return fail('该士兵尚未解锁');
   game.deployedIds.push(id);
-  return done(`「${s.name}」上阵`);
+  return done(`“${s.name}”上阵`);
 }
 export function undeploySoldier(id: number): ActionResult {
   const idx = game.deployedIds.indexOf(id);
@@ -36,7 +36,7 @@ export function unlockSoldier(id: number): ActionResult {
   if (!s || s.owned) return fail('该士兵已解锁');
   if (s.fragments < s.maxFragments) return fail(`碎片不足（需 ${s.maxFragments}，现有 ${s.fragments}）`);
   s.owned = true; s.fragments -= s.maxFragments;
-  return done(`解锁成功：「${s.name}」加入军队`);
+  return done(`解锁成功：“${s.name}”加入军队`);
 }
 export function upgradeSoldier(id: number): ActionResult {
   const s = SOLDIER_DATA.find(x => x.id === id);
@@ -44,7 +44,7 @@ export function upgradeSoldier(id: number): ActionResult {
   const cost = getUpgradeCost(s);
   if (s.fragments < cost) return fail(`碎片不足（需 ${cost}，现有 ${s.fragments}）`);
   s.fragments -= cost; s.level += 1;
-  return done(`「${s.name}」升级至 Lv.${s.level}`);
+  return done(`“${s.name}”升级至 Lv.${s.level}`);
 }
 /** 飞升不再用 alert 直接判胜：界面层收到 needAscendBattle 后进入 ascend 模式真实战斗。 */
 export function canAscend(id: number): ActionResult {
@@ -84,7 +84,7 @@ export function buyOffer(index: number): ActionResult {
   game.resources.gold -= offer.goldCost;
   s.fragments += offer.amount;
   game.shopOffers.splice(index, 1);
-  return done(`购得「${s.name}」碎片 ×${offer.amount}`);
+  return done(`购得“${s.name}”碎片 ×${offer.amount}`);
 }
 
 export function chooseRune(id: string): ActionResult {

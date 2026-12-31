@@ -137,7 +137,7 @@ function targetSnapshot(u: Unit, s: BattleState): { x: number; y: number } | nul
 
 /** 从本帧新增的战报里，找这条攻击对应的真实伤害 / 暴击 / 技能 */
 function matchLog(newLines: string[], u: Unit) {
-  const tag = `${u.team === 'player' ? '我' : '敌'}·${u.char}`;
+  const tag = `${u.team === 'player' ? '我方' : '敌方'}${u.char}`;
   // 同帧同字有多个单位时，优先取带「暴击」的那条真实战报行，
   // 否则暴击冲击波会被同 tag 的非暴击行挤掉（字理链标记入战报后暴露的漏检）。
   const line = newLines.find(l => l.startsWith(tag) && l.includes('暴击'))
@@ -278,14 +278,14 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
   t.baseHp = bh;
 
   // ── 4.1 字理相克：真实战报里的「相克」标记，每帧最多一枚，轻量提示 ──
-  const clash = newLines.find(l => l.startsWith('我·') && l.includes(' 相克'));
+  const clash = newLines.find(l => l.startsWith('我方') && l.includes(' 相克'));
   if (clash) {
     pushFx(t, { kind: 'element', x0: 0.5, y0: 0.42, x1: 0.5, y1: 0.42,
       born: now, life: lifeFor('element', 0), team: 'player', text: '相克' });
   }
 
-  // ── 4.1b 偏旁连横：战报里的「同旁×N」，只在 ≥3 时出一枚，避免刷屏 ──
-  const radicalLine = newLines.find(l => l.startsWith('我·') && /同旁×([3-9]\d*)/.test(l));
+  // ── 4.1b 偏旁连横：战报里的“同旁×N”，只在 ≥3 时出一枚，避免刷屏 ──
+  const radicalLine = newLines.find(l => l.startsWith('我方') && /同旁×([3-9]\d*)/.test(l));
   if (radicalLine) {
     const n = Number((radicalLine.match(/同旁×(\d+)/) || [0, 0])[1]);
     pushFx(t, { kind: 'radical', x0: 0.5, y0: 0.47, x1: 0.5, y1: 0.47,
@@ -293,24 +293,24 @@ export function sampleBattleFx(t: FxTracker, s: BattleState, now: number, enable
   }
 
   // ── 4.1c 笔势成势：真实战报驱动，横幅带真实方向名 ──
-  const tempoLine = newLines.find(l => l.startsWith('笔势 ·') && l.includes('成势'));
+  const tempoLine = newLines.find(l => l.startsWith('笔势（') && l.includes('成势'));
   if (tempoLine) {
     const dir = tempoLine.includes('行笔') ? '行笔' : '收锋';
     pushFx(t, { kind: 'tempo', x0: 0.5, y0: 0.28, x1: 0.5, y1: 0.28,
-      born: now, life: lifeFor('tempo', 0), team: 'player', text: `笔势 · ${dir}成势` });
+      born: now, life: lifeFor('tempo', 0), team: 'player', text: `笔势：${dir}成势` });
   }
 
   // ── 4.2 合字 / 拆字：真实战报驱动，不编造形状 ──
-  const fuseLine = newLines.find(l => l.startsWith('合字 ·'));
+  const fuseLine = newLines.find(l => l.startsWith('合字：') || l.startsWith('二阶合字：'));
   if (fuseLine) {
     const ch = (fuseLine.match(/→\s*(\S+?)（/) || [])[1] ?? '';
     pushFx(t, { kind: 'fusion', x0: 0.5, y0: 0.5, x1: 0.5, y1: 0.5,
       born: now, life: lifeFor('fusion', 0), team: 'player', text: ch });
   }
 
-  // ── 4.5 治疗柔光兜底：战报确有「疗阵」发动且场上有我方单位时，
+  // ── 4.5 治疗柔光兜底：战报确有“疗阵”发动且场上有我方单位时，
   //    在真实回血对象上补一枚柔光环（不带具体数值，避免编造治疗量）
-  if (hasLog('战术「疗阵」发动')) {
+  if (hasLog('战术“疗阵”发动')) {
     const allies = s.units.filter(u => u.alive && u.team === 'player');
     for (const u of allies.slice(0, 3)) {
       pushFx(t, { kind: 'heal', x0: u.x, y0: u.y, x1: u.x, y1: u.y,

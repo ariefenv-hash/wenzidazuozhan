@@ -36,7 +36,8 @@ ck('相克伤害系数按字计算', I.elementDamageFactor('炮', '兵') === I.W
   && I.elementDamageFactor('炮', '木') === 1);
 
 // 3. 合字谱
-ck('11 式合字谱', I.FUSION_RECIPES.length === 11, I.FUSION_RECIPES.length);
+ck('15 式合字谱（11 一阶 + 4 二阶）', I.FUSION_RECIPES.length === 15
+  && I.FUSION_RECIPES.filter(r => r.tier === 2).length === 4, I.FUSION_RECIPES.length);
 ck('合字谱只收真实构字法', I.FUSION_RECIPES.every(r => ['会意', '形声', '同文', '指事'].includes(r.method)));
 ck('结果字不重复', new Set(I.FUSION_RECIPES.map(r => r.result)).size === I.FUSION_RECIPES.length);
 ck('无序配方左右可换', I.findFusion('月', '日')?.result === '明');
@@ -95,7 +96,7 @@ ck('合体字带合文技能与来源', !!fused && fused.char === '明' && fused
 ck('合体字属性按两字收敛', !!fused && fused.atk < a.atk + b.atk && fused.maxHp < a.maxHp + b.maxHp,
   fused ? `${fused.atk}/${a.atk + b.atk}` : '');
 ck('合字后场上单位数 -1', st.units.length === before - 1);
-ck('合字写入战报与档案', st.log.some(l => l.startsWith('合字 ·')) && G.game.innovation.fusions >= 1
+ck('合字写入战报与档案', st.log.some(l => l.startsWith('合字：') || l.startsWith('二阶合字：')) && G.game.innovation.fusions >= 1
   && G.game.innovation.fusionChars.includes('明'));
 
 // 无配方 → 拆字为锋

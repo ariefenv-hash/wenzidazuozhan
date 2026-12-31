@@ -51,21 +51,35 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
 {
   const { ctx, p, errs, http } = await open();
   const start = await p.locator('main').innerText();
-  ck('出征页展示九宫地形', start.includes('九宫地形') && start.includes('同关稳定'));
+  await p.getByRole('button', { name: '九宫地形说明' }).click(); await p.waitForTimeout(220);
+  const terrainToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('出征页展示九宫地形', start.includes('九宫地形')
+    && terrainToast.includes('同关稳定') && terrainToast.includes('地貌迁移'), terrainToast.slice(0, 80));
   ck('出征页列本关地形名称', ['墨池', '竹简', '烽火', '金石', '沙盘', '高地'].some(n => start.includes(n)));
 
   await p.getByRole('button', { name: '图鉴' }).first().click(); await p.waitForTimeout(450);
   const codex = await p.locator('main').innerText();
-  ck('图鉴有字理新编面板', codex.includes('字理新编 · 五行 / 合字 / 九宫'));
-  ck('图鉴说明 D 层二创口径', codex.includes('D 层二创') && codex.includes('不冒充文字学考据'));
-  ck('图鉴列五行相生相克', codex.includes('相生：木→火→土→金→水→木') && codex.includes('相克：木→土→水→火→金→木'));
-  ck('图鉴列 11 式合字谱', codex.includes('合字谱 11 式') && codex.includes('日 + 月 → 明（会意）')
-    && codex.includes('木 + 日 → 杳（会意）'));
+  ck('图鉴有字理新编面板', codex.includes('字理新编') && codex.includes('五行')
+    && codex.includes('合字') && codex.includes('九宫'));
+  // 升级版把口径收进 InfoButton → toast，逐项点开读真实文案（比扫 innerText 更严）
+  await p.getByRole('button', { name: '字理设计说明' }).click(); await p.waitForTimeout(220);
+  const designToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('图鉴说明字理设计口径', designToast.includes('通用规范核对')
+    && designToast.includes('游戏化归类') && designToast.includes('合字谱只收真实汉字'), designToast.slice(0, 80));
+  await p.getByRole('button', { name: '五行规则' }).click(); await p.waitForTimeout(220);
+  const wxToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('图鉴列五行相生相克', wxToast.includes('相生：木→火→土→金→水→木')
+    && wxToast.includes('相克：木→土→水→火→金→木'), wxToast.slice(0, 80));
+  ck('图鉴列 15 式合字谱（含 4 式二阶破境）', codex.includes('合字谱 15 式')
+    && codex.includes('日 + 月 → 明（会意）') && codex.includes('木 + 日 → 杳（会意）')
+    && codex.includes('林 + 木 → 森（二阶）'));
+  ck('图鉴列成语连阵 8 组', codex.includes('成语连阵 8 组') && codex.includes('薪火相传'));
   ck('图鉴列 6 种地形', codex.includes('九宫地形 6 种')
     && ['墨池', '竹简', '烽火', '金石', '沙盘', '高地'].every(n => codex.includes(n)));
+  // 升级版把档案属性拆成角标文本，不再挂在 title 上
   ck('图鉴列 21 字字形档案', codex.includes('字形档案 21 字')
-    && codex.includes('7 画 · 上下 · 金 · 部首 八'));
-  ck('图鉴有字理阅历', codex.includes('字理阅历') && codex.includes('累计合字'));
+    && codex.includes('7画') && codex.includes('八部'));
+  ck('图鉴有字理阅历', codex.includes('字理阅历') && /合字 \d+ 次/.test(codex));
   ck('兵种表扩到 21 字', codex.includes('兵种 21 字'));
   ck('A 段零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
   ck('A 段本地零 4xx', http.length === 0, http.slice(0, 2).join(' | '));
@@ -99,7 +113,7 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
   ck('合字后出现合体字角标', await p.locator('[data-fused-mark]').count() >= 1);
   ck('合体字「明」上场', (await p.locator('[style*="aspect-ratio"]').first().innerText()).includes('明'));
   ck('合字特效出现', await p.locator('[data-fx="fusion"]').count() >= 1);
-  ck('战报出现合字行', (await p.locator('main').innerText()).includes('合字 ·'));
+  ck('战报出现合字行', /合字：|二阶合字：/.test(await p.locator('main').innerText()));
   ck('题铭战术可点', await p.locator('main button').filter({ hasText: /^题铭/ }).first().click().then(() => true).catch(() => false));
 
   // 长局观察相克战报与拆字兜底

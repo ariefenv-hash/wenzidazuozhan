@@ -55,17 +55,33 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
 {
   const { ctx, p, errs, http } = await open();
   const start = await p.locator('main').innerText();
-  ck('出征页有笔势/连横提示', start.includes('落子按笔画连续递增') && start.includes('同部首的字相邻连横'));
+  ck('出征页含九宫地形与本关词缀', start.includes('九宫地形') && start.includes('本关词缀'));
+  // 升级版把口径收进 InfoButton → toast，逐项点开读真实文案
+  await p.getByRole('button', { name: '九宫地形说明' }).click(); await p.waitForTimeout(220);
+  const terrainToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('出征页有笔势/连横提示', terrainToast.includes('落子按笔画连续递增或递减 3 次成笔势')
+    && terrainToast.includes('同部首相邻连横可叠伤害'), terrainToast.slice(0, 90));
 
   await p.getByRole('button', { name: '图鉴' }).first().click(); await p.waitForTimeout(450);
   const codex = await p.locator('main').innerText();
-  ck('图鉴有偏旁连横面板', codex.includes('偏旁连横') && codex.includes('每多一字伤害 +8%'));
-  ck('图鉴有笔势面板', codex.includes('笔势 · 笔画节奏') && codex.includes('行笔给全军攻速'));
-  ck('图鉴有合体字档案 11 字', codex.includes('合体字档案 11 字')
-    && ['明', '林', '炎', '昌', '沐', '江', '杠', '杲', '杳', '炅', '朋'].every(c => codex.includes(c)));
-  ck('图鉴说明合体字档案用途', codex.includes('合体字有自己的五行 / 结构 / 部首'));
-  ck('图鉴结构亲和口径', codex.includes('亲和结构时，攻击再 ×1.06'));
-  ck('图鉴相生链长按链长', codex.includes('相生链按链长逐段叠加') && codex.includes('最多 3 段'));
+  ck('图鉴有偏旁连横面板', codex.includes('偏旁连横') && codex.includes('每字 +8%')
+    && codex.includes('上限 3 段'));
+  ck('图鉴有笔势面板', codex.includes('笔画笔势') && codex.includes('连落 3 次')
+    && codex.includes('行笔加速') && codex.includes('收锋增伤'));
+  ck('图鉴有合体字档案 15 字（含二阶破境 4 字）', codex.includes('合体字档案 15 字')
+    && ['明', '林', '炎', '昌', '沐', '江', '杠', '杲', '杳', '炅', '朋',
+      '森', '焱', '晶', '焚'].every(c => codex.includes(c)));
+  await p.getByRole('button', { name: '合体字说明' }).click(); await p.waitForTimeout(220);
+  const glyphToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('图鉴说明合体字档案用途', glyphToast.includes('合体字自带五行、结构与部首')
+    && glyphToast.includes('同旁链'), glyphToast.slice(0, 90));
+  await p.getByRole('button', { name: '地形规则' }).click(); await p.waitForTimeout(220);
+  const fitToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('图鉴结构亲和口径', fitToast.includes('字形结构对上地形亲和时攻击再 ×1.06'), fitToast.slice(0, 90));
+  await p.getByRole('button', { name: '五行规则' }).click(); await p.waitForTimeout(220);
+  const wxToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
+  ck('图鉴相生链长按链长', wxToast.includes('相生链每多一字 +8%') && wxToast.includes('最多 3 段'),
+    wxToast.slice(0, 90));
   ck('字理阅历含三项新统计', codex.includes('最长同旁') && codex.includes('成势'));
   ck('A 段零 pageerror', errs.length === 0, errs.slice(0, 2).join(' | '));
   ck('A 段本地零 4xx', http.length === 0, http.slice(0, 2).join(' | '));
@@ -83,7 +99,7 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
     && await p.locator('[data-radical-hud]').count() === 1
     && await p.locator('[data-generate-hud]').count() === 1, battle.slice(0, 100));
   ck('HUD 初始读数为 0/3', (await p.locator('[data-tempo-hud]').innerText()).includes('0/3')
-    && (await p.locator('[data-radical-hud]').innerText()).includes('最长 0 字'));
+    && (await p.locator('[data-radical-hud]').innerText()).includes('同旁 0 字'));
   const badges = await p.locator('[data-stroke-badge]').allInnerTexts();
   ck('手牌 6 张均有笔画角标', badges.length === 6, badges.join(' '));
   ck('角标按 3/4/5/6/7/8 画递增', badges.map(t => parseInt(t, 10)).join(',') === '3,4,5,6,7,8', badges.join(' '));
@@ -96,8 +112,8 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
     await p.waitForTimeout(160);
   }
   const after = await p.locator('main').innerText();
-  ck('三连落子成势写入战报', after.includes('笔势 · 行笔 ×3 成势'), after.slice(0, 160));
-  ck('HUD 显示已成势 1', (await p.locator('[data-tempo-hud]').innerText()).includes('已成势 1'));
+  ck('三连落子成势写入战报', after.includes('笔势（行笔 ×3）成势'), after.slice(0, 160));
+  ck('HUD 显示已成势 1', (await p.locator('[data-tempo-hud]').innerText()).includes('（成势 1）'));
   ck('成势特效真实出现', await p.locator('[data-fx="tempo"]').count() >= 1,
     'tempo fx=' + await p.locator('[data-fx="tempo"]').count());
   // 拖拽时 HUD 应显示落点地形与结构亲和（真实读 terrainAt / glyphOf）
@@ -110,7 +126,7 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
     await p.mouse.move(board.x + board.width * 0.4, board.y + board.height * 0.72, { steps: 5 });
     await p.waitForTimeout(120);
     const label = await p.locator('[data-drop-terrain]').innerText().catch(() => '');
-    ck('拖拽中 HUD 显示落点地形', /落点 · (墨池|竹简|烽火|金石|沙盘|高地)/.test(label), label);
+    ck('拖拽中 HUD 显示落点地形', /落点：(墨池|竹简|烽火|金石|沙盘|高地)/.test(label), label);
     await p.mouse.up(); await p.waitForTimeout(140);
     ck('松手后落点地形角标清除', await p.locator('[data-drop-terrain]').count() === 0);
   }

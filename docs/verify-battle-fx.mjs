@@ -61,11 +61,19 @@ const collect = p => p.evaluate(() => {
 // ── A. 特效开启：两场战斗合并覆盖全部武器形态 ─────────
 {
   // 第一场：远程/中远程六形态；第二场：近战/辅助，补 slash 与 aura
-  const hands = [[14, 7, 9, 3, 5, 11], [1, 2, 4, 6, 8, 12], [14, 7, 9, 3, 5, 11]];
+  const lv30 = Array.from({ length: 16 }, (_, i) => ({ id: i + 1, owned: true, level: 30, ascension: 0, fragments: 99 }));
+  // 第四场用「隐（影袭首次必暴击）」+ lv30 真实机制稳定暴击/技能短标签，不注入假状态
+  const scenes = [
+    { hand: [14, 7, 9, 3, 5, 11], over: {} },
+    { hand: [1, 2, 4, 6, 8, 12], over: {} },
+    { hand: [14, 7, 9, 3, 5, 11], over: {} },
+    { hand: [15, 14, 11, 3, 5, 10], over: { soldiers: lv30,
+        settings: { difficulty: 1, battleSpeed: 3, autoDeploy: true, sound: false, reduceMotion: false } } },
+  ];
   const seen = {};
   let maxIds = 0, pe = 'none', layerPE = 'none', lineCount = 0, errsAll = [], httpAll = [];
-  for (const hand of hands) {
-    const { ctx, p, errs, http } = await open({ deployedIds: hand });
+  for (const { hand, over } of scenes) {
+    const { ctx, p, errs, http } = await open({ deployedIds: hand, ...over });
     errsAll = errsAll.concat(errs); httpAll = httpAll.concat(http);
     await p.getByRole('button', { name: /出征 第/ }).click();
     await p.waitForTimeout(700);

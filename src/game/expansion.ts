@@ -200,7 +200,7 @@ export function rollRecruit(soldierIds: number[], rng: () => number = Math.rando
   }
   if (kind === 'scroll') {
     const s = SCROLLS[Math.floor(rng() * SCROLLS.length)];
-    return { kind, label: `字帖「${s.name}」`, amount: 1, scrollId: s.id };
+    return { kind, label: `字帖“${s.name}”`, amount: 1, scrollId: s.id };
   }
   if (kind === 'gold') return { kind, label: '金币 ×180', amount: 180 };
   return { kind, label: '墨池大吉：钻石返还 + 碎片 ×20', amount: 20 };
@@ -260,7 +260,7 @@ export interface ExpansionAchievement {
   id: string; name: string; desc: string;
   check: (c: {
     equips: number; scrollMaxLevel: number; recruits: number; bountiesClaimed: number;
-    formationId: string; affixesSeen: number; mvpDamage: number;
+    formationId: string; formationsUsedCount?: number; affixesSeen: number; mvpDamage: number;
   }) => boolean;
 }
 
@@ -270,7 +270,7 @@ export const EXPANSION_ACHIEVEMENTS: ExpansionAchievement[] = [
   { id: 'full-equip', name: '六字皆帖', desc: '给 6 名士兵装备字帖', check: c => c.equips >= 6 },
   { id: 'recruiter', name: '墨池常客', desc: '招募 10 次', check: c => c.recruits >= 10 },
   { id: 'bounty-hunter', name: '悬赏猎手', desc: '领取 5 次每日悬赏', check: c => c.bountiesClaimed >= 5 },
-  { id: 'tactician-formation', name: '阵法宗师', desc: '切换过 3 种以上阵型', check: c => c.formationId.length > 0 },
+  { id: 'tactician-formation', name: '阵法宗师', desc: '切换过 3 种以上阵型', check: c => (c.formationsUsedCount ?? 1) >= 3 },
   { id: 'affix-walker', name: '词缀行者', desc: '经历 8 种关卡词缀', check: c => c.affixesSeen >= 8 },
   { id: 'mvp', name: '一字破军', desc: '单场 MVP 伤害突破 500', check: c => c.mvpDamage >= 500 },
 ];

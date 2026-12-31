@@ -110,9 +110,7 @@ async function page(w, h) {
   });
   await p.waitForTimeout(1500);
   const battle = await p.evaluate(() => {
-    const all = [...document.querySelectorAll('main *')];
-    const hand = all.find(n => n.textContent.trim().startsWith('手牌 · 拖到我方半区落子') && n.children.length <= 3);
-    const panel = hand?.closest('div.rounded-3xl');
+    const panel = document.querySelector('[data-hand-tray]');
     const board = document.querySelector('[data-terrain-grid]')?.parentElement;
     const r = panel?.getBoundingClientRect();
     const br = board?.getBoundingClientRect();
@@ -176,7 +174,8 @@ async function page(w, h) {
   await p.waitForTimeout(1400);
   const b = await p.evaluate(() => ({
     board: !!document.querySelector('[data-terrain-grid]'),
-    hand: (document.querySelector('main')?.innerText ?? '').includes('手牌 · 拖到我方半区落子'),
+    hand: !!document.querySelector('[data-hand-tray]')
+      && (document.querySelector('[data-hand-tray]')?.textContent ?? '').includes('手牌'),
     scrollW: document.documentElement.scrollWidth, winW: innerWidth,
     scrollH: document.documentElement.scrollHeight, winH: innerHeight,
     headerText: document.querySelector('header')?.innerText.replace(/\n/g, ' | '),

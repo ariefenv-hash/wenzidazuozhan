@@ -16,7 +16,17 @@ import {
 } from '../../game/expansion';
 import * as ex from '../../game/progressionExtra';
 import { affixView } from '../../game/battle/engine';
-import { Chip, Panel, RButton, Stat, Title } from './GameScreens';
+import { formatStatBonusList } from '../../game/innovation';
+import { Chip, InfoButton, Panel, RButton, Stat, Title } from './GameScreens';
+
+const BOUNTY_STAT_LABEL: Record<string, string> = {
+  wins: '胜场',
+  deployedUnits: '部署兵力',
+  tacticsUsed: '战术使用',
+  eventsSeen: '战场事件',
+  trialBest: '试炼最佳',
+  recruits: '墨池招募',
+};
 
 type ExtraRoute = Extract<Route, 'scrolls' | 'formation' | 'recruit' | 'bounties'>;
 
@@ -39,7 +49,15 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
     const equippedIds = Object.keys(game.equips).map(Number);
     const inv = game.scrollInventory;
     return <div className="space-y-6">
-      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`八卷字帖 · 每兵一帖 · 最高 Lv.${SCROLL_MAX_LEVEL} · 库存 ${inv.length} 卷`}>字帖</Title>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')}>字帖</Title>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip theme={theme}>八卷字帖</Chip>
+          <Chip theme={theme}>每兵一帖</Chip>
+          <Chip theme={theme}>上限 Lv.{SCROLL_MAX_LEVEL}</Chip>
+          <Chip theme={theme} active>库存 {inv.length} 卷</Chip>
+        </div>
+      </div>
       <div className="grid gap-5 lg:grid-cols-12">
         <Panel theme={theme} className="min-w-0 lg:col-span-7 space-y-3">
           <div className="text-lg font-bold">字帖谱</div>
@@ -51,8 +69,11 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
                 <Chip theme={theme}>{sc.rarity === 'legendary' ? '传说' : sc.rarity === 'epic' ? '史诗' : '稀有'}</Chip>
               </div>
               <div className="mt-1 text-xs" style={{ color: theme.onSurfaceVariant }}>{sc.desc}</div>
-              <div className="mt-2 text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>
-                {Object.entries(scrollBonus({ scrollId: sc.id, level: 1 })).map(([k, v]) => `${k} +${Math.round((v as number) * 100) / 100}`).join(' · ')}
+              <div className="mt-2 flex flex-wrap gap-1">
+                {formatStatBonusList(scrollBonus({ scrollId: sc.id, level: 1 })).map(tag => (
+                  <span key={tag} className="rounded-full border px-2 py-0.5 text-[10px] font-mono tabular-nums"
+                    style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{tag}</span>
+                ))}
               </div>
               <div className="mt-2 text-xs" style={{ color: theme.onSurfaceVariant }}>锻造 {sc.forgeGold} 金 + {sc.forgeFragments} 碎片</div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -66,8 +87,10 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
           </div>
         </Panel>
         <Panel theme={theme} className="min-w-0 lg:col-span-5 space-y-3">
-          <div className="text-lg font-bold">装备对象</div>
-          <p className="text-xs" style={{ color: theme.onSurfaceVariant }}>先选士兵，再点左侧「锻造并装备」</p>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-lg font-bold">装备对象</div>
+            <InfoButton ctx={ctx} label="装备说明" text="先选定士兵，再点击左侧“锻造并装备”或下方库存字帖。" />
+          </div>
           <div className="flex flex-wrap gap-2">
             {SOLDIER_DATA.filter(s => s.owned).map(s => <AospRippleSurface color={ctx.rippleColor} key={s.id} className="rounded-full">
               <button type="button" onClick={() => setTarget(s.id)}
@@ -90,11 +113,17 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
               const cost = scrollUpgradeCost(rec);
               return <div key={id} className="rounded-2xl border p-3"
                 style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLowest }}>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold">{s?.name} · {sc?.name} Lv.{rec.level}</span>
-                  <span className="text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>
-                    {Object.entries(scrollBonus(rec)).map(([k, v]) => `${k} +${Math.round((v as number) * 100) / 100}`).join(' ')}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-bold">{s?.name}</span>
+                    <Chip theme={theme}>{sc?.name} Lv.{rec.level}</Chip>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {formatStatBonusList(scrollBonus(rec)).map(tag => (
+                      <span key={tag} className="rounded-full border px-2 py-0.5 text-[10px] font-mono tabular-nums"
+                        style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{tag}</span>
+                    ))}
+                  </div>
                 </div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <RButton theme={theme} onClick={() => act(ex.upgradeEquip(id))}>
@@ -117,7 +146,7 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
                     if (id) act(ex.equipFromInventory(id, scId));
                   }} className="rounded-full border px-3 py-1.5 text-xs"
                     style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
-                    {sc?.name} · 装备
+                    装备 {sc?.name}
                   </button>
                 </AospRippleSurface>;
               })}
@@ -141,10 +170,16 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
           </div>
           <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>{f.desc}</div>
           <div className="flex flex-wrap gap-1.5">
-            {f.slots.map((sl, i) => <span key={i} className="rounded-full border px-2 py-1 text-[11px] font-mono"
-              style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurfaceVariant }}>
-              {sl.label} {Object.entries(sl).filter(([k]) => k !== 'label').map(([k, v]) => `${k}${v}`).join(' ')}
-            </span>)}
+            {f.slots.map((sl, i) => {
+              const { label, ...rest } = sl;
+              const bonusTags = formatStatBonusList(rest);
+              return <div key={i} className="flex flex-wrap items-center gap-1 rounded-2xl border px-2.5 py-1 text-[11px] font-mono tabular-nums"
+                style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurfaceVariant }}>
+                <span className="font-sans font-semibold" style={{ color: theme.onSurface }}>{label}</span>
+                {bonusTags.map(t => <span key={t} className="rounded-full px-1.5 py-0 text-[10px]"
+                  style={{ backgroundColor: theme.surfaceContainerHigh }}>{t}</span>)}
+              </div>;
+            })}
           </div>
           <RButton theme={theme} filled={game.formationId !== f.id} onClick={() => act(ex.setFormation(f.id))}>
             {game.formationId === f.id ? '当前阵型' : '切换为此阵'}
@@ -160,7 +195,10 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
             return <div key={id} className="rounded-2xl border p-3 text-center"
               style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerLowest }}>
               <div className="text-3xl font-black" style={{ color: theme.primary }}>{s?.name}</div>
-              <div className="mt-1 text-xs" style={{ color: theme.onSurfaceVariant }}>{sl?.label} · 位 {i + 1}</div>
+              <div className="mt-1.5 flex flex-wrap justify-center gap-1">
+                {sl?.label && <span className="rounded-full border px-1.5 py-0 text-[10px]" style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{sl.label}</span>}
+                <span className="rounded-full border px-1.5 py-0 text-[10px] font-mono" style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>位 {i + 1}</span>
+              </div>
               {game.equips[id] && <div className="mt-1 text-[11px]" style={{ color: theme.tertiary }}>
                 {SCROLLS.find(v => v.id === game.equips[id].scrollId)?.name} Lv.{game.equips[id].level}</div>}
             </div>;
@@ -186,10 +224,10 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
           <div className="flex flex-wrap gap-3">
             <RButton theme={theme} filled onClick={() => act(ex.recruit(false), v => {
               if (Array.isArray(v)) setLastRecruit((v as { label: string }[]).map(x => x.label));
-            })}>单次招募 · {RECRUIT_COST} 钻</RButton>
+            })}>单次招募（{RECRUIT_COST} 钻）</RButton>
             <RButton theme={theme} onClick={() => act(ex.recruit(true), v => {
               if (Array.isArray(v)) setLastRecruit((v as { label: string }[]).map(x => x.label));
-            })}>十连 · {RECRUIT_TEN_COST} 钻</RButton>
+            })}>十连（{RECRUIT_TEN_COST} 钻）</RButton>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <Stat theme={theme} label="累计招募" value={snap.recruits} />
@@ -197,19 +235,24 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
             <Stat theme={theme} label="已装备" value={Object.keys(snap.equips).length} />
           </div>
           {lastRecruit.length > 0 && <div className="rounded-2xl p-3" style={{ backgroundColor: theme.surfaceContainerLowest }}>
-            <div className="mb-1 text-xs font-bold" style={{ color: theme.primary }}>本次获得</div>
-            <div className="space-y-0.5 text-xs" style={{ color: theme.onSurfaceVariant }}>
-              {lastRecruit.map((l, i) => <div key={i}>· {l}</div>)}
+            <div className="mb-1.5 text-xs font-bold" style={{ color: theme.primary }}>本次获得</div>
+            <div className="flex flex-wrap gap-1.5">
+              {lastRecruit.map((l, i) => <span key={i} className="rounded-full border px-2.5 py-0.5 text-xs"
+                style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{l}</span>)}
             </div>
           </div>}
         </Panel>
         <Panel theme={theme} className="space-y-2">
-          <div className="text-lg font-bold">招募产出</div>
-          <div className="space-y-1 text-xs" style={{ color: theme.onSurfaceVariant }}>
-            <div>· 兵种碎片 8–22 枚（62%）</div>
-            <div>· 随机字帖一卷（16%）</div>
-            <div>· 金币 180（16%）</div>
-            <div>· 墨池大吉：返还 {RECRUIT_COST} 钻 + 碎片 20（6%）</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-lg font-bold">招募产出</div>
+            <InfoButton ctx={ctx} label="招募概率说明"
+              text={`兵种碎片 8–22 枚（62%），随机字帖一卷（16%），金币 180（16%），墨池大吉返还 ${RECRUIT_COST} 钻与碎片 20（6%）。`} />
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <Chip theme={theme}>碎片 62%</Chip>
+            <Chip theme={theme}>字帖 16%</Chip>
+            <Chip theme={theme}>金币 16%</Chip>
+            <Chip theme={theme} active>大吉 6%</Chip>
           </div>
           <div className="pt-2 text-sm font-bold">拓展成就</div>
           <div className="flex flex-wrap gap-2">
@@ -232,7 +275,14 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
   if (r === 'bounties') {
     const stats = bountyStats();
     return <div className="space-y-6">
-      <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')} sub={`${snap.bounties.date} · 每日刷新 3 条 · 累计领取 ${snap.bountiesClaimed} 次`}>每日悬赏</Title>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Title theme={theme} fontFamily={ctx.decor.font('display')} subFontFamily={ctx.decor.font('verse')}>每日悬赏</Title>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Chip theme={theme}>{snap.bounties.date}</Chip>
+          <Chip theme={theme}>每日 3 条</Chip>
+          <Chip theme={theme} active>累计领取 {snap.bountiesClaimed} 次</Chip>
+        </div>
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {snap.bounties.ids.map(id => {
           const b = BOUNTY_POOL.find(v => v.id === id);
@@ -251,19 +301,22 @@ export function ExpansionScreen({ ctx, route }: { ctx: AppCtx; route: Route }) {
               </div>
               <span className="text-xs font-mono" style={{ color: theme.onSurfaceVariant }}>{p}/{b.goal}</span>
             </div>
-            <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>奖励 {b.reward.gold} 金 · {b.reward.diamond} 钻</div>
+            <div className="flex flex-wrap gap-1.5">
+              <span className="rounded-full border px-2 py-0.5 text-[11px]" style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{b.reward.gold} 金</span>
+              <span className="rounded-full border px-2 py-0.5 text-[11px]" style={{ borderColor: theme.outlineVariant, color: theme.onSurfaceVariant }}>{b.reward.diamond} 钻</span>
+            </div>
             <RButton theme={theme} filled={p >= b.goal && !claimed} disabled={claimed}
               onClick={() => act(ex.claimBounty(id))}>{claimed ? '已领取' : '领取奖励'}</RButton>
           </Panel>;
         })}
       </div>
       <Panel theme={theme} className="space-y-2">
-        <div className="text-lg font-bold">累计指标快照</div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {Object.entries(stats).map(([k, v]) => <Stat key={k} theme={theme} label={k} value={v} />)}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-lg font-bold">累计指标快照</div>
+          <InfoButton ctx={ctx} label="悬赏计数说明" text="进度按当日基线计算，刷新后新产生的指标才计入，基线随日期自动重置。" />
         </div>
-        <div className="text-xs" style={{ color: theme.onSurfaceVariant }}>
-          进度按当日基线计算：刷新后新产生的指标才计入；基线随日期自动重置。
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {Object.entries(stats).map(([k, v]) => <Stat key={k} theme={theme} label={BOUNTY_STAT_LABEL[k] ?? k} value={v} />)}
         </div>
       </Panel>
     </div>;
@@ -278,7 +331,7 @@ export function AffixChips({ ctx, ids }: { ctx: AppCtx; ids: string[] }) {
   return <div className="flex flex-wrap gap-2">
     {ids.map(id => {
       const a = affixView(id);
-      return <Chip key={id} theme={theme} active title={a?.desc}>{a?.name ?? id}{a ? ` · ${a.desc}` : ''}</Chip>;
+      return <Chip key={id} theme={theme} active title={a?.desc}>{a?.name ?? id}{a ? `：${a.desc}` : ''}</Chip>;
     })}
   </div>;
 }

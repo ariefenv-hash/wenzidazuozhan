@@ -43,14 +43,14 @@ export const DECOR_CHANNELS: DecorChannel[] = [
     href: 'https://cdn.jsdelivr.net/npm/@free-fonts/zhuque-fangsong@1.0.0/zhuque-fangsong.css',
     families: ['Zhuque Fangsong'],
     probe: '文字大作战天地玄黄',
-    note: '朱雀仿宋 v0.212 · OFL-1.1 · 187 个 256 码位 woff2 分片，按 unicode-range 按需加载',
+    note: '朱雀仿宋 v0.212，OFL-1.1，187 个 256 码位 woff2 分片，按 unicode-range 按需加载',
   },
   {
     id: 'wenkai',
     href: 'https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/style.css',
     families: ['LXGW WenKai', 'LXGW WenKai Mono', 'LXGW WenKai Light', 'LXGW WenKai Bold'],
     probe: '一字一兵初成阵列',
-    note: '霞鹜文楷 Webfont · OFL-1.1 · 常规/等宽/粗细多档，分片按需加载',
+    note: '霞鹜文楷 Webfont，OFL-1.1，常规/等宽/粗细多档，分片按需加载',
   },
   {
     id: 'google',
@@ -58,7 +58,7 @@ export const DECOR_CHANNELS: DecorChannel[] = [
     families: ['Long Cang', 'Liu Jian Mao Cao', 'Zhi Mang Xing', 'Ma Shan Zheng',
       'DotGothic16', 'Rampart One', 'Train One', 'Yuji Syuku', 'Google Sans Code'],
     probe: '墨池悬赏朱雀',
-    note: 'Google Fonts 9 款 · OFL-1.1 · 中文草/楷/行书 + 点阵/等宽/装饰短标签',
+    note: 'Google Fonts 9 款，OFL-1.1，中文草/楷/行书与点阵/等宽/装饰短标签',
   },
   // ZeoSeven 增强通道：线上可用时自动加入混搭，被出口策略拦下时静默回退
   ...([
@@ -73,7 +73,7 @@ export const DECOR_CHANNELS: DecorChannel[] = [
     href: `https://fontsapi.zeoseven.com/${fontId}/main/result.css`,
     families: [...families],
     probe: '文字大作战',
-    note: `${label} · ZeoSeven FontsAPI 中文分片 CDN（OFL / 免费商用）`,
+    note: `${label}，ZeoSeven FontsAPI 中文分片 CDN（OFL 免费商用）`,
     optional: true,
   })),
 ];
@@ -100,7 +100,7 @@ export interface DecorMix {
 /** 3 套混搭 + 关闭：每套跨多款字体、按语义分工，避免一款刷满全屏 */
 export const DECOR_MIXES: DecorMix[] = [
   {
-    id: 'shujuan', label: '仿宋书卷', desc: '朱雀仿宋领衔 · 霞鹜文楷题铭 · 等宽数值',
+    id: 'shujuan', label: '仿宋书卷', desc: '朱雀仿宋、霞鹜文楷、等宽数值',
     roles: {
       brand: ['Zhuque Fangsong', 'Zhuque Fangsong (technical preview)', 'Huiwen-Fangsong'],
       display: ['Zhuque Fangsong', 'KingHwaOldSong', 'MaoKenWangFengYaSong'],
@@ -112,7 +112,7 @@ export const DECOR_MIXES: DecorMix[] = [
     },
   },
   {
-    id: 'moyun', label: '楷行墨韵', desc: '龙藏 / 志莽行书 · 沐瑶软笔 · 点阵数值',
+    id: 'moyun', label: '楷行墨韵', desc: '龙藏/志莽行书、沐瑶软笔、点阵数值',
     roles: {
       brand: ['Long Cang', 'Liu Jian Mao Cao', 'Zhuque Fangsong'],
       display: ['Zhi Mang Xing', 'Long Cang', 'Muyao-Softbrush'],
@@ -124,7 +124,7 @@ export const DECOR_MIXES: DecorMix[] = [
     },
   },
   {
-    id: 'jinshi', label: '金石篆意', desc: '京华老宋 / 风雅宋 · 优志宿久 · 训练壹',
+    id: 'jinshi', label: '金石篆意', desc: '京华老宋/风雅宋、优志宿久、训练壹',
     roles: {
       brand: ['KingHwaOldSong', 'Zhuque Fangsong (technical preview)', 'MaoKenWangFengYaSong'],
       display: ['MaoKenWangFengYaSong', 'KingHwaOldSong', 'Zhuque Fangsong'],

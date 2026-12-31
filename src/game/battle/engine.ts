@@ -20,7 +20,8 @@ import {
 import { BattleState, Unit } from './types';
 import {
   FUSION_SCALE, findFusion, rollTerrainLayout, terrainSummary, TerrainId,
-  emptyTempo, advanceTempo, TEMPO_BONUS, strokesOf, glyphOf,
+  emptyTempo, advanceTempo, TEMPO_BONUS, strokesOf,
+  selectBestFusionPair, activeIdiomsForChars, INK_BURST,
 } from '../innovation';
 
 export type BattleMode = 'campaign' | 'trial' | 'arena' | 'ascend';
@@ -73,19 +74,22 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     affixes: affixList.map(a => a.id),
     rules,
     metrics: { damage: 0, kills: 0, deployed: 0, tactics: 0, byUnit: {}, elementalStrikes: 0,
-      combo: 0, maxCombo: 0, radicalBest: 0, generateBest: 0, tempoChains: 0 },
+      combo: 0, maxCombo: 0, radicalBest: 0, generateBest: 0, tempoChains: 0,
+      tier2Fusions: 0, inkStrikes: 0 },
     difficulty: game.settings.difficulty,
     activeEvent: null,
     timedBuffs: [],
     wave: 0,
     elapsedMs: 0,
     log: ['战鼓已响，落字成兵',
-      `九宫地形 · ${terrainSummary(terrain)}`,
-      ...affixList.map(a => `本关词缀 · ${a.name}：${a.desc}`)],
+      `九宫地形：${terrainSummary(terrain)}`,
+      ...affixList.map(a => `本关词缀【${a.name}】：${a.desc}`)],
     terrain,
     terrainShift: 0,
     fusionCount: 0,
     tempo: emptyTempo(),
+    ink: 0,
+    paused: false,
   };
 }
 
@@ -97,27 +101,29 @@ export function deployById(state: BattleState, id: number, x: number, y: number)
   const unit = createUnit(s, x, y, 'player', state);
   state.units.push(unit);
   // 笔势：只按「落子笔画数」推进节奏，上场触发技 / 增援战术不计入
+  state.ink = Math.min(INK_BURST.max, (state.ink ?? 0) + INK_BURST.onDeploy);
   const tempo = advanceTempo(state.tempo, strokesOf(unit.char));
   if (tempo.formed) {
     const kind = tempo.dir === 'up' ? 'tempo-up' : 'tempo-down';
     state.timedBuffs.push({ kind, remainingMs: TEMPO_BONUS.durationMs, team: 'player' });
     state.metrics.tempoChains += 1;
+    state.ink = Math.min(INK_BURST.max, (state.ink ?? 0) + INK_BURST.onTempo);
     const eff = tempo.dir === 'up' ? '全军攻速 +20%、移速 +15%' : '全军攻击 +18%、暴击率 +6';
-    state.log.unshift(`笔势 · ${tempo.dir === 'up' ? '行笔' : '收锋'} ×${TEMPO_BONUS.threshold} 成势：${eff}（10 秒）`);
+    state.log.unshift(`笔势（${tempo.dir === 'up' ? '行笔' : '收锋'} ×${TEMPO_BONUS.threshold}）成势：${eff}（10 秒）`);
   } else if (tempo.count >= 2) {
-    state.log.unshift(`笔势 · ${tempo.dir === 'up' ? '行笔' : '收锋'} ${tempo.count}/${TEMPO_BONUS.threshold}（${unit.char} ${strokesOf(unit.char)} 画）`);
+    state.log.unshift(`笔势（${tempo.dir === 'up' ? '行笔' : '收锋'}）${tempo.count}/${TEMPO_BONUS.threshold}（${unit.char} ${strokesOf(unit.char)} 画）`);
   }
   // 上场触发型技能：同样遵守 skillUnlockLevel 门槛
   const skillReady = s.skillUnlockLevel === null || s.level >= s.skillUnlockLevel;
   if (skillReady && s.skill === '指挥') {
     state.units.filter(u => u.team === 'player').forEach(u => { u.damageReduce = Math.min(0.6, u.damageReduce + 0.15); });
     state.units.filter(u => u.team === 'enemy').forEach(u => { u.hp = Math.min(u.hp, u.maxHp * 0.9); });
-    state.log.unshift('「司」指挥：全军减伤，敌军气血折损');
+    state.log.unshift('“司”指挥：全军减伤，敌军气血折损');
   }
   if (skillReady && (s.skill === '仙力加持' || s.skill === '扛旗')) {
     const bonus = s.skill === '仙力加持' ? 1.1 : 1.12;
     state.units.filter(u => u.team === 'player').forEach(u => { u.atk *= bonus; });
-    state.log.unshift(`「${s.name}」${s.skill}：全军攻击提升`);
+    state.log.unshift(`“${s.name}”${s.skill}：全军攻击提升`);
   }
   if (skillReady && s.skill === '运筹') {
     state.units.filter(u => u.team === 'player').forEach(u => { u.damageReduce = Math.min(0.6, u.damageReduce + 0.12); });
@@ -125,11 +131,11 @@ export function deployById(state: BattleState, id: number, x: number, y: number)
   // 字根兵上场触发技：曜（暴击）/ 望舒（移速）
   if (skillReady && s.skill === '曜') {
     state.units.filter(u => u.team === 'player').forEach(u => { u.critRate += 6; });
-    state.log.unshift('「日」曜：全军暴击率 +6');
+    state.log.unshift('“日”曜：全军暴击率 +6');
   }
   if (skillReady && s.skill === '望舒') {
     state.units.filter(u => u.team === 'player').forEach(u => { u.moveSpeed *= 1.12; });
-    state.log.unshift('「月」望舒：全军移速 +12%');
+    state.log.unshift('“月”望舒：全军移速 +12%');
   }
   game.stats.deployedUnits += 1;
   state.metrics.deployed += 1;
@@ -155,7 +161,16 @@ export function useTactic(state: BattleState, id: TacticId): boolean {
       break;
     }
     case 'heal': allies.forEach(u => { u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.3); u.flashMs = 300; }); break;
-    case 'storm': enemies.forEach(u => { u.hp -= u.hp * 0.18; u.flashMs = 300; if (u.hp <= 0) u.alive = false; }); break;
+    case 'storm': enemies.forEach(u => {
+      const dmg = u.hp * 0.18;
+      u.hp -= dmg; u.flashMs = 300;
+      state.metrics.damage += dmg;
+      if (u.hp <= 0) {
+        u.alive = false; u.hp = 0;
+        state.metrics.kills += 1; state.metrics.combo += 1;
+        state.metrics.maxCombo = Math.max(state.metrics.maxCombo, state.metrics.combo);
+      }
+    }); break;
     case 'freeze': enemies.forEach(u => { u.frozenMs = 4000; }); break;
     case 'haste': state.timedBuffs.push({ kind: 'haste', remainingMs: 8000, team: 'player' }); break;
     case 'fuse': tryFuse(state); break;
@@ -164,35 +179,51 @@ export function useTactic(state: BattleState, id: TacticId): boolean {
       state.log.unshift('题铭：五行相生链引动，相生伤害 +20%');
       break;
   }
-  state.log.unshift(`战术「${t.name}」发动`);
+  state.log.unshift(`战术“${t.name}”发动`);
   playCue('tactic');
   notify();
   return true;
 }
 
-/**
- * 合字战术：在场上己方单位里找第一对符合合字谱的组合（有序配方按 x 左右定序），
- * 合成为带「合文」技能的合体字；无配方时退化为「拆字为锋」全军攻速增益。
- * 只动战场实体与战报，不碰兵种表 / 存档结构；统计在 finishBattle 落档。
- */
-export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnType<typeof findFusion> } {
-  const mine = state.units.filter(u => u.alive && u.team === 'player' && !u.fused);
-  type Recipe = NonNullable<ReturnType<typeof findFusion>>;
-  let found: { pair: [Unit, Unit]; recipe: Recipe } | null = null;
-  let bestScore = -Infinity;
-  // 全组合评分取最优：有序配方优先、合体字笔画更复杂优先、两字更近优先。
-  // 原先「取第一对」会让合字谱的多数配方永远轮不到，这里把 11 式真正盘活。
-  for (let i = 0; i < mine.length; i++) {
-    for (let j = i + 1; j < mine.length; j++) {
-      const a = mine[i], b = mine[j];
-      const left = a.x <= b.x ? a : b, right = a.x <= b.x ? b : a;
-      const r = findFusion(left.char, right.char);
-      if (!r) continue;
-      const score = (r.ordered ? 2 : 0) + (glyphOf(r.result)?.strokes ?? 0) / 10
-        + (1 - Math.hypot(a.x - b.x, a.y - b.y));
-      if (score > bestScore) { bestScore = score; found = { pair: [left, right], recipe: r }; }
+/** 释放「挥毫 · 落纸惊雷」满韵大招：全场重击 + 凝墨 + 轻微回春 */
+export function triggerInkBurst(state: BattleState): boolean {
+  if (state.gameOver || (state.ink ?? 0) < INK_BURST.max) return false;
+  state.ink = 0;
+  state.metrics.inkStrikes = (state.metrics.inkStrikes ?? 0) + 1;
+  game.innovation.inkStrikes = (game.innovation.inkStrikes ?? 0) + 1;
+  const chainBoost = 1 + Math.max(0, state.metrics.radicalBest - 1) * 0.08
+    + Math.max(0, state.metrics.generateBest - 1) * 0.08;
+  const enemies = state.units.filter(u => u.alive && u.team === 'enemy');
+  const allies = state.units.filter(u => u.alive && u.team === 'player');
+  let totalDmg = 0;
+  for (const e of enemies) {
+    const dmg = (INK_BURST.baseDamage + e.maxHp * INK_BURST.damagePctOfMaxHp) * chainBoost;
+    e.hp -= dmg; e.flashMs = 360; e.frozenMs = Math.max(e.frozenMs, INK_BURST.freezeMs);
+    totalDmg += dmg; state.metrics.damage += dmg;
+    if (e.hp <= 0) {
+      e.alive = false; e.hp = 0;
+      state.metrics.kills += 1; state.metrics.combo += 1;
+      state.metrics.maxCombo = Math.max(state.metrics.maxCombo, state.metrics.combo);
     }
   }
+  for (const a of allies) {
+    a.hp = Math.min(a.maxHp, a.hp + a.maxHp * INK_BURST.healPct);
+    a.flashMs = 260;
+  }
+  state.timedBuffs.push({ kind: 'morale', remainingMs: 5000, team: 'player' });
+  state.log.unshift(`挥毫“落纸惊雷”！震伤敌军 ${enemies.length} 字（总伤 ${Math.round(totalDmg)}），凝墨 1.8s，全军回春`);
+  playCue('win');
+  notify();
+  return true;
+}
+
+/**
+ * 合字战术：在场上己方单位里按 selectBestFusionPair 选最优配方（支持一阶与二阶破境），
+ * 合成为带「合文」技能的合体字；无配方时退化为「拆字为锋」全军攻速 +25%。
+ */
+export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnType<typeof findFusion> } {
+  const mine = state.units.filter(u => u.alive && u.team === 'player');
+  const found = selectBestFusionPair(mine);
   const picked = found?.pair ?? null;
   if (!picked || !found) {
     state.timedBuffs.push({ kind: 'split', remainingMs: 8000, team: 'player' });
@@ -201,34 +232,42 @@ export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnTy
   }
   const [a, b] = picked;
   const r = found.recipe;
+  const isTier2 = r.tier === 2;
+  const boost = isTier2 ? FUSION_SCALE.tier2Boost : 1;
   const x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
   const fused: Unit = {
     ...a,
     id: state.unitIdCounter++,
     char: r.result, name: r.result,
     x, y,
-    hp: Math.round((a.hp + b.hp) * FUSION_SCALE.hp * 0.5),
-    maxHp: Math.round((a.maxHp + b.maxHp) * FUSION_SCALE.hp * 0.5),
-    atk: (a.atk + b.atk) * FUSION_SCALE.atk * 0.5,
-    aspd: Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd,
+    hp: Math.round((a.hp + b.hp) * FUSION_SCALE.hp * boost * 0.5),
+    maxHp: Math.round((a.maxHp + b.maxHp) * FUSION_SCALE.hp * boost * 0.5),
+    atk: (a.atk + b.atk) * FUSION_SCALE.atk * boost * 0.5,
+    aspd: Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd * (isTier2 ? 1.08 : 1),
     moveSpeed: Math.max(a.moveSpeed, b.moveSpeed),
     attackRange: Math.max(a.attackRange, b.attackRange) * FUSION_SCALE.range,
-    attackCooldown: 0, attackInterval: 1 / Math.max(0.1, Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd),
-    critRate: Math.max(a.critRate, b.critRate), critDmg: Math.max(a.critDmg, b.critDmg),
+    attackCooldown: 0, attackInterval: 1 / Math.max(0.1, Math.max(a.aspd, b.aspd) * FUSION_SCALE.aspd * (isTier2 ? 1.08 : 1)),
+    critRate: Math.max(a.critRate, b.critRate) + (isTier2 ? 6 : 0),
+    critDmg: Math.max(a.critDmg, b.critDmg) + (isTier2 ? 20 : 0),
     skill: '合文', skillUnlockLevel: null, soldierLevel: Math.max(a.soldierLevel, b.soldierLevel),
-    damageReduce: Math.max(a.damageReduce, b.damageReduce),
-    alive: true, frozenMs: 0, flashMs: 300, firstStrike: true,
+    damageReduce: Math.min(0.65, Math.max(a.damageReduce, b.damageReduce) + (isTier2 ? 0.08 : 0)),
+    alive: true, frozenMs: 0, flashMs: 360, firstStrike: true,
     targetUnit: null, targetWall: null, targetBaseIndex: null, targetType: null, lockedTarget: false,
-    state: 'idle', fused: true, fusionFrom: [a.char, b.char],
+    state: 'idle', fused: true, fusionFrom: [a.char, b.char], fusionTier: isTier2 ? 2 : 1,
   };
   a.alive = false; b.alive = false;
   state.units = state.units.filter(u => u.alive);
   state.units.push(fused);
   state.fusionCount += 1;
+  state.ink = Math.min(INK_BURST.max, (state.ink ?? 0) + (isTier2 ? INK_BURST.onFusion + 12 : INK_BURST.onFusion));
   const iv = game.innovation;
   iv.fusions += 1;
+  if (isTier2) {
+    state.metrics.tier2Fusions = (state.metrics.tier2Fusions ?? 0) + 1;
+    iv.tier2Fusions = (iv.tier2Fusions ?? 0) + 1;
+  }
   if (!iv.fusionChars.includes(r.result)) iv.fusionChars.push(r.result);
-  state.log.unshift(`合字 · ${a.char} + ${b.char} → ${r.result}（${r.method}）：${r.note}`);
+  state.log.unshift(`${isTier2 ? '二阶合字' : '合字'}：${a.char} + ${b.char} → ${r.result}（${r.method}），${r.note}`);
   playCue('tactic');
   return { fused: true, recipe: r };
 }
@@ -255,18 +294,20 @@ function triggerEvent(state: BattleState) {
       for (const c of state.terrain) {
         if (!game.innovation.terrainsSeen.includes(c.id)) game.innovation.terrainsSeen.push(c.id);
       }
-      state.log.unshift(`地貌迁移 · 九宫重排为 ${terrainSummary(state.terrain)}`);
+      state.log.unshift(`地貌迁移：九宫重排为 ${terrainSummary(state.terrain)}`);
       break;
   }
-  state.log.unshift(`战场事件 · ${ev.name}：${ev.desc}`);
+  state.log.unshift(`战场事件【${ev.name}】：${ev.desc}`);
   playCue('event');
 }
 
 export function stepBattle(state: BattleState, dtSec: number) {
-  if (state.gameOver) return;
+  if (state.gameOver || state.paused) return;
   const dt = Math.min(dtSec, CONFIG.MAX_DELTA);
   state.elapsedMs += dt * 1000;
-  const regen = CONFIG.MANA_REGEN_PER_SEC * state.modifiers.manaRegen
+  const playerChars = state.units.filter(u => u.alive && u.team === 'player').map(u => u.char);
+  const idiomManaBonus = activeIdiomsForChars(playerChars).reduce((n, id) => n + (id.bonus.manaRegen ?? 0), 0);
+  const regen = CONFIG.MANA_REGEN_PER_SEC * (state.modifiers.manaRegen + idiomManaBonus)
     * (state.units.some(u => u.alive && u.team === 'player' && u.skill === '运筹'
       && (u.skillUnlockLevel === null || u.soldierLevel >= u.skillUnlockLevel)) ? 1.5 : 1);
   state.mana = Math.min(state.maxMana, state.mana + dt * regen);
@@ -387,6 +428,8 @@ export function achievementContext(): AchievementContext {
     radicalBest: game.innovation.radicalBest ?? 0,
     generateBest: game.innovation.generateBest ?? 0,
     tempoChains: game.innovation.tempoChains ?? 0,
+    tier2Fusions: game.innovation.tier2Fusions ?? 0,
+    inkStrikes: game.innovation.inkStrikes ?? 0,
   };
 }
 

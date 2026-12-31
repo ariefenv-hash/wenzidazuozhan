@@ -73,6 +73,11 @@ export const FUSION_GLYPHS: GlyphProfile[] = [
   { char: '杳', strokes: 8, structure: '上下', element: '木', radical: '木', origin: '冥也，日在木下' },
   { char: '炅', strokes: 8, structure: '上下', element: '火', radical: '火', origin: '见也，从火日，光明之貌' },
   { char: '朋', strokes: 8, structure: '左右', element: '水', radical: '月', origin: '两月相并，朋本为凤之古文' },
+  // —— 二阶合字（品字 / 叠字破境）——
+  { char: '森', strokes: 12, structure: '品字', element: '木', radical: '木', origin: '木多貌，三木相叠为森' },
+  { char: '焱', strokes: 12, structure: '品字', element: '火', radical: '火', origin: '火华也，三火并燃为焱' },
+  { char: '晶', strokes: 12, structure: '品字', element: '火', radical: '日', origin: '精光也，三日并照为晶' },
+  { char: '焚', strokes: 12, structure: '上下', element: '火', radical: '火', origin: '烧田也，林木遇火而焚' },
 ];
 
 export function glyphOf(char: string): GlyphProfile | undefined {
@@ -224,6 +229,8 @@ export interface FusionRecipe {
   note: string;
   /** 有序配方：左右字不可互换（如 杲 / 杳） */
   ordered?: boolean;
+  /** 合字阶数：1 = 基础合字，2 = 二阶破境（需一个一阶合体字） */
+  tier?: 1 | 2;
 }
 
 export const FUSION_RECIPES: FusionRecipe[] = [
@@ -238,6 +245,11 @@ export const FUSION_RECIPES: FusionRecipe[] = [
   { left: '木', right: '日', result: '杳', method: '会意', note: '冥也，日在木下', ordered: true },
   { left: '火', right: '日', result: '炅', method: '会意', note: '见也，从火日，光明之貌', ordered: true },
   { left: '月', right: '月', result: '朋', method: '同文', note: '两月相并；俗说同源，朋本为凤之古文' },
+  // —— 二阶合字（品字 / 叠字破境）——
+  { left: '林', right: '木', result: '森', method: '同文', note: '三木为森，品字成林海，生命回复大幅提升', tier: 2 },
+  { left: '炎', right: '火', result: '焱', method: '同文', note: '三火为焱，光华烈焰，暴击与溅射更盛', tier: 2 },
+  { left: '昌', right: '日', result: '晶', method: '同文', note: '三日为晶，精光彻照，全军共鸣强化', tier: 2 },
+  { left: '林', right: '火', result: '焚', method: '会意', note: '林木遇火而焚，势不可挡', tier: 2 },
 ];
 
 /** 查配方；ordered=false 的配方左右可互换 */
@@ -247,12 +259,154 @@ export function findFusion(a: string, b: string): FusionRecipe | undefined {
   return FUSION_RECIPES.find(r => !r.ordered && r.left === b && r.right === a);
 }
 
-/** 合体字属性倍率：两字之和按比例收敛，避免合字即无敌 */
+/** 合体字属性倍率：两字之和按比例收敛，避免合字即无敌；二阶更厚重 */
 export const FUSION_SCALE = {
   hp: 0.8, atk: 0.72, aspd: 1.05, range: 1.0,
+  tier2Boost: 1.18,
   /** 合体字「合文」技能触发率与倍率 */
   skillChance: 0.12, skillMultiplier: 2,
+  tier2SkillChance: 0.18, tier2SkillMultiplier: 2.35,
 };
+
+/** 实时连线：找出场上同旁 / 相生 / 可合字的己方配对，供战场 SVG 视觉提示 */
+export interface SynergyNode { id: number; char: string; x: number; y: number; fused?: boolean }
+export interface SynergyLink {
+  a: SynergyNode;
+  b: SynergyNode;
+  kind: 'radical' | 'generate' | 'fusion';
+  result?: string;
+}
+
+export function collectSynergyLinks(allies: SynergyNode[], maxLinks = 14): SynergyLink[] {
+  const links: SynergyLink[] = [];
+  for (let i = 0; i < allies.length && links.length < maxLinks; i++) {
+    for (let j = i + 1; j < allies.length && links.length < maxLinks; j++) {
+      const a = allies[i], b = allies[j];
+      const left = a.x <= b.x ? a : b, right = a.x <= b.x ? b : a;
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const recipe = (!(a.fused && b.fused)) ? findFusion(left.char, right.char) : undefined;
+      if (recipe) {
+        links.push({ a: left, b: right, kind: 'fusion', result: recipe.result });
+        continue;
+      }
+      if (d < RADICAL_BONUS.radius && radicalOf(a.char) !== '' && radicalOf(a.char) === radicalOf(b.char)) {
+        links.push({ a, b, kind: 'radical' });
+        continue;
+      }
+      const ea = elementOf(a.char), eb = elementOf(b.char);
+      if (d < WU_XING_BONUS.adjacentRadius && (wuXingRelation(ea, eb) === 'generate' || wuXingRelation(eb, ea) === 'generate')) {
+        links.push({ a, b, kind: 'generate' });
+      }
+    }
+  }
+  return links;
+}
+
+/** 从场上单位中选出最优可合字配对（与 tryFuse 共用单一真源） */
+export function selectBestFusionPair<T extends { char: string; x: number; y: number; fused?: boolean }>(
+  mine: T[],
+): { pair: [T, T]; recipe: FusionRecipe } | null {
+  let found: { pair: [T, T]; recipe: FusionRecipe } | null = null;
+  let bestScore = -Infinity;
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = i + 1; j < mine.length; j++) {
+      const a = mine[i], b = mine[j];
+      if (a.fused && b.fused) continue;
+      const left = a.x <= b.x ? a : b, right = a.x <= b.x ? b : a;
+      const r = findFusion(left.char, right.char);
+      if (!r) continue;
+      const score = (r.tier === 2 ? 5 : 0) + (r.ordered ? 2 : 0) + (glyphOf(r.result)?.strokes ?? 0) / 10
+        + (1 - Math.hypot(a.x - b.x, a.y - b.y));
+      if (score > bestScore) { bestScore = score; found = { pair: [left, right], recipe: r }; }
+    }
+  }
+  return found;
+}
+
+// ── 3b. 成语连阵（多字兵法共鸣）──────────────────────────────
+export interface IdiomSynergy {
+  id: string;
+  name: string;
+  chars: string[];
+  desc: string;
+  bonus: { atk?: number; hp?: number; aspd?: number; critRate?: number; critDmg?: number; manaRegen?: number; damageReduce?: number; elementalAmp?: number; healAmp?: number };
+}
+
+export const IDIOM_SYNERGIES: IdiomSynergy[] = [
+  { id: 'bingqiang', name: '兵强马壮', chars: ['兵', '卒', '弓', '盾'],
+    desc: '同时包含 兵/卒/弓/盾：全军生命 +10%、攻击 +10%',
+    bonus: { hp: 0.1, atk: 0.1 } },
+  { id: 'riyue', name: '日月同辉', chars: ['日', '月'],
+    desc: '同时包含 日/月：全军暴击率 +8%、蓝量回复 +20%',
+    bonus: { critRate: 8, manaRegen: 0.2 } },
+  { id: 'shuihuo', name: '水火既济', chars: ['水', '火'],
+    desc: '同时包含 水/火：全军减伤 +8%、攻击 +8%',
+    bonus: { damageReduce: 0.08, atk: 0.08 } },
+  { id: 'xinhuo', name: '薪火相传', chars: ['木', '火'],
+    desc: '同时包含 木/火：五行相克与相生链伤害额外 +12%',
+    bonus: { elementalAmp: 0.12 } },
+  { id: 'yunchou', name: '运筹帷幄', chars: ['司', '旗'],
+    desc: '同时包含 司/旗：我方蓝量回复 +30%',
+    bonus: { manaRegen: 0.3 } },
+  { id: 'shenchu', name: '神出鬼没', chars: ['隐', '咒'],
+    desc: '同时包含 隐/咒：全军暴击伤害 +25%',
+    bonus: { critDmg: 25 } },
+  { id: 'renzhe', name: '仁者无敌', chars: ['医', '盾'],
+    desc: '同时包含 医/盾：友军治疗效果 +25%',
+    bonus: { healAmp: 0.25 } },
+  { id: 'gongyu', name: '工欲善其事', chars: ['炮', '工'],
+    desc: '同时包含 炮/工：全军攻速 +12%、暴击率 +6%',
+    bonus: { aspd: 0.12, critRate: 6 } },
+];
+
+export function activeIdiomsForChars(chars: Iterable<string>): IdiomSynergy[] {
+  const set = new Set(chars);
+  return IDIOM_SYNERGIES.filter(id => id.chars.every(c => set.has(c)));
+}
+
+// ── 3c. 墨韵 · 挥毫绝技参数 ──────────────────────────────────
+export const INK_BURST = {
+  max: 100,
+  onDeploy: 7,
+  onHit: 2.2,
+  onElemental: 5,
+  onFusion: 22,
+  onTempo: 16,
+  damagePctOfMaxHp: 0.24,
+  baseDamage: 24,
+  freezeMs: 1800,
+  healPct: 0.15,
+};
+
+// ── 3d. 属性中文化格式化（消除 UI 中的裸字段名）────────────────
+const STAT_LABEL: Record<string, { label: string; isPct?: boolean }> = {
+  atk: { label: '攻击', isPct: true },
+  hp: { label: '生命', isPct: true },
+  aspd: { label: '攻速', isPct: true },
+  ms: { label: '移速', isPct: true },
+  critRate: { label: '暴击率', isPct: false },
+  critDmg: { label: '暴击伤害', isPct: false },
+  damageReduce: { label: '减伤', isPct: true },
+  manaRegen: { label: '回蓝', isPct: true },
+  elementalAmp: { label: '字理增伤', isPct: true },
+  healAmp: { label: '治疗', isPct: true },
+};
+
+export function formatStatBonusList(bonus: Record<string, number | undefined>): string[] {
+  return Object.entries(bonus)
+    .filter(([, v]) => typeof v === 'number' && v !== 0)
+    .map(([k, v]) => {
+      const meta = STAT_LABEL[k] ?? { label: k, isPct: false };
+      const val = v as number;
+      const sign = val > 0 ? '+' : '';
+      if (meta.isPct) return `${meta.label} ${sign}${Math.round(val * 100)}%`;
+      return `${meta.label} ${sign}${Math.round(val * 10) / 10}%`;
+    });
+}
+
+export function formatStatBonus(bonus: Record<string, number | undefined>): string {
+  return formatStatBonusList(bonus).join('，');
+}
 
 // ── 4. 九宫地形 ─────────────────────────────────────────────
 export type TerrainId = 'mochi' | 'zhujian' | 'fenghuo' | 'jinshi' | 'shapan' | 'gaodi';
@@ -344,4 +498,8 @@ export interface InnovationStats {
   generateBest: number;
   /** 累计成势次数（笔势） */
   tempoChains: number;
+  /** 二阶合字次数 */
+  tier2Fusions?: number;
+  /** 释放「挥毫」满韵大招次数 */
+  inkStrikes?: number;
 }

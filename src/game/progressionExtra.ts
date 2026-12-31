@@ -31,7 +31,7 @@ export function forgeScroll(soldierId: number, scrollId: string): ActionResult {
   const old = game.equips[soldierId];
   if (old) game.scrollInventory.push(old.scrollId);
   game.equips[soldierId] = { scrollId, level: 1 };
-  return done(`「${s.name}」装备 ${scroll.name}（Lv.1）`);
+  return done(`“${s.name}”装备 ${scroll.name}（Lv.1）`);
 }
 
 export function equipFromInventory(soldierId: number, scrollId: string): ActionResult {
@@ -43,7 +43,7 @@ export function equipFromInventory(soldierId: number, scrollId: string): ActionR
   const old = game.equips[soldierId];
   if (old) game.scrollInventory.push(old.scrollId);
   game.equips[soldierId] = { scrollId, level: 1 };
-  return done(`「${s.name}」装备 ${SCROLLS.find(v => v.id === scrollId)?.name}`);
+  return done(`“${s.name}”装备 ${SCROLLS.find(v => v.id === scrollId)?.name}`);
 }
 
 export function unequipScroll(soldierId: number): ActionResult {
@@ -73,7 +73,7 @@ export function setFormation(id: string): ActionResult {
   if (!f) return fail('阵型不存在');
   game.formationId = id;
   if (!game.formationsUsed.includes(id)) game.formationsUsed.push(id);
-  return done(`已切换为「${f.name}」`);
+  return done(`已切换为“${f.name}”`);
 }
 
 // ── 墨池招募 ───────────────────────────────────────────────
@@ -116,5 +116,5 @@ export function claimBounty(id: string): ActionResult {
   game.resources.gold += def.reward.gold;
   game.resources.diamond += def.reward.diamond;
   game.bountiesClaimed += 1;
-  return done(`悬赏「${def.label}」领取：+${def.reward.gold} 金 / +${def.reward.diamond} 钻`);
+  return done(`悬赏“${def.label}”领取：+${def.reward.gold} 金 / +${def.reward.diamond} 钻`);
 }

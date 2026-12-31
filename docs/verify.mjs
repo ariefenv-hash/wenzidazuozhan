@@ -250,7 +250,7 @@ async function goHQ(p) {
   ck('第 8 关词缀已展示', startTxt.includes('本关词缀') && /疾风|凝霜|墨涸|文思泉涌|铁壁|笔锋|薄纸|蚁篆|静墨|狂草|厚土|劲敌/.test(startTxt));
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(500);
   let battleTxt = await p.locator('main').innerText();
-  ck('战斗屏展示词缀条', battleTxt.includes('词缀 ·'));
+  ck('战斗屏展示词缀条', battleTxt.includes('词缀：'));
   let ms = 0;
   while (ms < 150000) {
     await p.waitForTimeout(2000); ms += 2000;
@@ -260,7 +260,7 @@ async function goHQ(p) {
   ck('长局到达结算', /大捷|败北/.test(battleTxt));
   for (const n of ['本场战报', '总伤害', '击杀', '最高连斩', '出兵', '战术'])
     ck('结算含 ' + n, battleTxt.includes(n));
-  ck('结算含 MVP', battleTxt.includes('本场 MVP'), battleTxt.slice(-300));
+  ck('结算含 MVP', battleTxt.includes('MVP') && /造成 \d+ 伤害/.test(battleTxt), battleTxt.slice(-300));
   const st = await p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), KEY);
   ck('词缀阅历写入存档', (st.affixesSeen || []).length >= 1, (st.affixesSeen || []).join(','));
   ck('MVP 伤害写入存档', (st.lastMvpDamage || 0) > 0, st.lastMvpDamage);

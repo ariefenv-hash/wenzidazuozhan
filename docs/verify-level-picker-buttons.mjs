@@ -110,7 +110,7 @@ const SURFACE_AUDIT = () => [...document.querySelectorAll('div.relative.select-n
     sub: document.querySelector('[data-level-dialog] .text-xs')?.textContent,
   }));
   ck('列出具体关卡（≥1 关）', detail.options >= 1, String(detail.options));
-  ck('每关有完整关卡标题 aria-label', detail.labels.every(x => /第 \d+ 关 · /.test(x || '')),
+  ck('每关有完整关卡标题 aria-label', detail.labels.every(x => /第 \d+ 关 \S+ \S+/.test(x || '')),
      detail.labels.join(' | '));
   ck('按章节分组展示', detail.chapters.length >= 1, detail.chapters.slice(0, 3).join(' / '));
   ck('对话框零横向溢出', await p.evaluate(() => document.documentElement.scrollWidth === innerWidth));
@@ -155,7 +155,7 @@ const SURFACE_AUDIT = () => [...document.querySelectorAll('div.relative.select-n
   ck('关卡号连续 1..13', d.nums.join(',') === Array.from({length:13},(_,i)=>i+1).join(','));
   ck('跨章节分组（起笔/转锋/布势）', d.chapters.length >= 3, d.chapters.join(' / '));
   ck('首领关有独立标记', d.boss >= 3, `${d.boss} 个`);
-  ck('每关 aria-label 含章节与首领信息', /转锋·远袭/.test(d.label7 || '') && /首领/.test(d.label13 || ''),
+  ck('每关 aria-label 含章节与首领信息', /转锋 远袭/.test(d.label7 || '') && /（首领）/.test(d.label13 || ''),
      `${d.label7} | ${d.label13}`);
   ck('多关卡对话框零溢出', d.sw === d.w, `${d.sw}/${d.w}`);
   // 指定第 7 关出征，确认不是默认第 1 关

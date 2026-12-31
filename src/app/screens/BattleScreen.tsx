@@ -11,18 +11,19 @@ import { SOLDIER_DATA } from '../../game/soldiers';
 import { CONFIG } from '../../game/config';
 import { TACTICS } from '../../game/content';
 import { subscribe, getSnapshot, game } from '../../game/state';
-import { initBattleState, stepBattle, deployById, useTactic as applyTactic, lastReward, BattleMode } from '../../game/battle/engine';
+import { initBattleState, stepBattle, deployById, useTactic as applyTactic, triggerInkBurst, lastReward, BattleMode, affixView } from '../../game/battle/engine';
 import { BattleState } from '../../game/battle/types';
 import { saveGame } from '../../game/storage';
-import { affixView } from '../../game/battle/engine';
-import { Panel, RButton } from './GameScreens';
+import * as prog from '../../game/progression';
+import { InfoButton, Panel, RButton } from './GameScreens';
 import { BattleFxLayer } from '../BattleFxLayer';
-import { Sliders } from '../../drop-in/icons';
+import { Sliders, Play, Pause } from '../../drop-in/icons';
 import { createFxTracker, sampleBattleFx, spawnDeployFx, spawnTacticFx, spawnRejectFx } from '../battleFx';
 import { playScene, haptic } from '../motion';
 import { useRowSqueeze } from '../rowSqueeze';
-import { TERRAINS, TERRAIN_GRID, terrainAt, glyphOf, strokesOf, TEMPO_BONUS,
-  RADICAL_BONUS, GENERATE_BONUS } from '../../game/innovation';
+import { TERRAINS, TERRAIN_GRID, terrainAt, terrainBonusFor, glyphOf, strokesOf, TEMPO_BONUS,
+  RADICAL_BONUS, GENERATE_BONUS, collectSynergyLinks, selectBestFusionPair,
+  activeIdiomsForChars, INK_BURST, formatStatBonusList } from '../../game/innovation';
 
 export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const { theme } = ctx;
@@ -39,6 +40,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   // 跟手拖影：记录原始 client 坐标，与棋盘归一化 ghost 并行，不互相干扰
   const [dragClient, setDragClient] = useState<{ x: number; y: number } | null>(null);
   const [resultShown, setResultShown] = useState(false);
+  const [inspectId, setInspectId] = useState<number | null>(null);
   /** 战术控制台是浮层，不参与舞台布局；桌面默认展开、紧凑屏默认收起 */
   const [consoleOpen, setConsoleOpen] = useState(
     () => typeof window !== 'undefined' && window.innerWidth >= 1024);
@@ -56,6 +58,8 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   fxEnabledRef.current = ctx.fxEnabled && !snap.settings.reduceMotion;
   const motionActiveRef = useRef(ctx.motion.active);
   motionActiveRef.current = ctx.motion.active;
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const lastKick = useRef(0);
 
@@ -181,6 +185,26 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
     };
   }, [dragId]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const s = ref.current;
+      if (!s || s.gameOver) return;
+      if (e.key === 'p' || e.key === 'P') {
+        s.paused = !s.paused;
+        setFrame(f => f + 1);
+      } else if (e.key === 'q' || e.key === 'Q') {
+        if (triggerInkBurst(s)) {
+          spawnTacticFx(fxRef.current, performance.now());
+          playScene(boardRef.current, 'board-kick', motionActiveRef.current);
+          haptic(ctxRef.current.motion, [16, 30, 20]);
+          ctxRef.current.toast('挥毫“落纸惊雷”！');
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
 
   if (!st) return <div className="p-8 text-sm" style={{ color: theme.onSurfaceVariant }}>正在列阵…</div>;
 
@@ -188,51 +212,101 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
   const baseMax = st.playerBase.chars.reduce((n, c) => n + c.maxHp, 0);
   const enemyHp = st.enemyBase.chars.reduce((n, c) => n + Math.max(0, c.hp), 0);
   const enemyMax = st.enemyBase.chars.reduce((n, c) => n + c.maxHp, 0);
+  const playerAllies = st.units.filter(u => u.alive && u.team === 'player');
+  const synergyLinks = collectSynergyLinks(playerAllies);
+  const fusionPreview = selectBestFusionPair(playerAllies);
+  const liveIdioms = activeIdiomsForChars(playerAllies.map(u => u.char));
+  const inkVal = Math.min(INK_BURST.max, Math.round(st.ink ?? 0));
+  const inkReady = inkVal >= INK_BURST.max;
+  const inspected = inspectId !== null ? st.units.find(u => u.id === inspectId && u.alive) ?? null : null;
+
+  const fireInkBurst = (el?: Element | null) => {
+    if (!triggerInkBurst(st)) {
+      ctx.toast(`墨韵不足（${inkVal}/${INK_BURST.max}）`);
+      playScene(el ?? boardRef.current, 'shake', ctx.motion.active);
+      return;
+    }
+    spawnTacticFx(fxRef.current, performance.now());
+    playScene(boardRef.current, 'board-kick', ctx.motion.active);
+    haptic(ctx.motion, [16, 30, 20]);
+    ctx.toast('挥毫“落纸惊雷”！');
+  };
 
   return <div data-battle-stage
     className="relative h-[100dvh] min-h-0 px-3 pb-3 pt-[84px] [--board-h:min(46dvh,420px)] lg:[--board-h:min(56dvh,560px)]">
-    {/* 战斗即独立一层：主菜单外壳已撤，只留 3 枚悬浮关键按钮（返回 / 控制台 / 主题） */}
-    <button type="button" onClick={() => setConsoleOpen(v => !v)}
-      aria-label={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
-      title={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
-      className="fixed right-[72px] top-3 z-40 flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md"
-      style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
-        color: consoleOpen ? theme.primary : theme.onSurfaceVariant }}>
-      <Sliders className="h-5 w-5" />
-    </button>
+    {/* 战斗即独立一层：主菜单外壳已撤，只留悬浮关键按钮（返回 / 暂停 / 速度 / 控制台 / 主题） */}
+    <div className="fixed right-[72px] top-3 z-40 flex items-center gap-2">
+      <AospRippleSurface className="rounded-full" color={ctx.rippleColor}>
+        <button type="button" onClick={() => { st.paused = !st.paused; setFrame(f => f + 1); }}
+          aria-label={st.paused ? '继续战斗' : '暂停战斗'} title={st.paused ? '继续 (P)' : '暂停 (P)'}
+          className="flex h-12 items-center gap-1 rounded-full border px-3 text-xs font-bold backdrop-blur-md focus-visible:outline-2"
+          style={{ backgroundColor: st.paused ? theme.primaryContainer : theme.surfaceContainer + 'e6',
+            borderColor: st.paused ? theme.primary : theme.outlineVariant,
+            color: st.paused ? theme.onPrimaryContainer : theme.onSurfaceVariant, outlineColor: theme.primary }}>
+          {st.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+          <span className="hidden sm:inline">{st.paused ? '继续' : '暂停'}</span>
+        </button>
+      </AospRippleSurface>
+      <AospRippleSurface className="rounded-full" color={ctx.rippleColor}>
+        <button type="button" onClick={() => {
+          const next = snap.settings.battleSpeed >= 3 ? 1 : snap.settings.battleSpeed + 1;
+          prog.updateSettings({ battleSpeed: next });
+        }} aria-label="切换战斗倍速" title="点击切换 1×/2×/3×"
+          className="flex h-12 items-center justify-center rounded-full border px-3 text-xs font-bold font-mono tabular-nums backdrop-blur-md focus-visible:outline-2"
+          style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+            color: theme.onSurfaceVariant, outlineColor: theme.primary }}>
+          {snap.settings.battleSpeed}×
+        </button>
+      </AospRippleSurface>
+      <AospRippleSurface className="rounded-full" color={ctx.rippleColor}>
+        <button type="button" onClick={() => setConsoleOpen(v => !v)}
+          aria-label={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
+          title={consoleOpen ? '收起战术控制台' : '展开战术控制台'}
+          className="flex h-12 w-12 items-center justify-center rounded-full border backdrop-blur-md focus-visible:outline-2"
+          style={{ backgroundColor: theme.surfaceContainer + 'e6', borderColor: theme.outlineVariant,
+            color: consoleOpen ? theme.primary : theme.onSurfaceVariant, outlineColor: theme.primary }}>
+          <Sliders className="h-5 w-5" />
+        </button>
+      </AospRippleSurface>
+    </div>
 
     {/* 连续舞台：战场信息与手牌托盘收在同一块面板里，不再上下两栏割裂 */}
     <Panel theme={theme}
       className={consoleOpen
-        ? 'flex h-full min-h-0 flex-col gap-3 lg:mr-[364px]'
-        : 'flex h-full min-h-0 flex-col gap-3'}>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+        ? 'flex h-full min-h-0 flex-col gap-2.5 lg:mr-[364px]'
+        : 'flex h-full min-h-0 flex-col gap-2.5'}>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono tabular-nums"
             style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('numeric') }}>
             <span>蓝 {Math.floor(st.mana)}/{st.maxMana}</span>
             <span>场上 {st.units.length} 字</span>
             <span>波次 {st.wave}</span>
             <span>用时 {Math.floor(st.elapsedMs / 1000)}s</span>
-            <span style={{ color: theme.primary }}>{st.activeEvent ? `事件 · ${st.activeEvent.name}` : '风平浪静'}</span>
+            <span style={{ color: theme.primary }}>{st.paused ? '已暂停' : st.activeEvent ? `事件：${st.activeEvent.name}` : '风平浪静'}</span>
           </div>
-          {/* 机制 HUD：笔势 / 同旁链 / 相生链 / 落点地形，四项都是实时读战斗态真值 */}
-          <div data-mechanics-hud className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+          {/* 机制 HUD：笔势 / 同旁链 / 相生链 / 成语连阵 / 落点地形 */}
+          <div data-mechanics-hud className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono tabular-nums">
             <span data-tempo-hud className="rounded-full px-2 py-0.5"
               style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}
               title={`连续同向落子 ${TEMPO_BONUS.threshold} 次成势；同画为叠笔打断`}>
-              笔势 · {st.tempo.dir === 'flat' ? '起笔' : st.tempo.dir === 'up' ? '行笔' : '收锋'}
+              笔势：{st.tempo.dir === 'flat' ? '起笔' : st.tempo.dir === 'up' ? '行笔' : '收锋'}
               {' '}{st.tempo.count}/{TEMPO_BONUS.threshold}
-              {st.metrics.tempoChains > 0 ? ` · 已成势 ${st.metrics.tempoChains}` : ''}
+              {st.metrics.tempoChains > 0 ? `（成势 ${st.metrics.tempoChains}）` : ''}
             </span>
             <span data-radical-hud className="rounded-full px-2 py-0.5"
               style={{ backgroundColor: theme.secondaryContainer, color: theme.onSecondaryContainer }}
               title={`同部首相邻链，每多一字 +${Math.round(RADICAL_BONUS.perLink * 100)}% 伤害`}>
-              同旁 · 最长 {st.metrics.radicalBest} 字
+              同旁 {st.metrics.radicalBest} 字
             </span>
             <span data-generate-hud className="rounded-full px-2 py-0.5"
               style={{ backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}
               title={`五行相生链，每多一字 +${Math.round(GENERATE_BONUS.perLink * 100)}% 伤害；题铭期间再放大`}>
-              相生 · 最长 {st.metrics.generateBest} 字
+              相生 {st.metrics.generateBest} 字
             </span>
+            {liveIdioms.map(id => <span key={id.id} data-idiom-hud={id.id} className="rounded-full border px-2 py-0.5 font-sans font-semibold"
+              style={{ borderColor: theme.tertiary, backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}
+              title={id.desc}>
+              {id.name}
+            </span>)}
             {ghost && (() => {
               const t = terrainAt(st.terrain, ghost.x, ghost.y);
               const g = glyphOf(SOLDIER_DATA.find(v => v.id === dragId)?.name ?? '');
@@ -240,7 +314,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
               return <span data-drop-terrain className="rounded-full px-2 py-0.5"
                 style={{ backgroundColor: theme.surfaceContainerHighest, color: theme.onSurfaceVariant }}
                 title="九宫地形主条件 + 字形结构亲和">
-                落点 · {t?.name ?? '—'}{fit ? ` · ${g?.structure}结构亲和` : ''}
+                落点：{t?.name ?? '—'}{fit ? `（${g?.structure}亲和）` : ''}
               </span>;
             })()}
           </div>
@@ -248,11 +322,27 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
             {st.affixes.map(id => <span key={id} className="rounded-full border px-2 py-0.5 text-[11px]"
               style={{ borderColor: theme.primary, backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}
               title={affixView(id)?.desc}>
-              词缀 · {affixView(id)?.name ?? id}
+              词缀：{affixView(id)?.name ?? id}
             </span>)}
           </div>}
-          <div className="h-2 w-full overflow-hidden rounded-full" style={{ backgroundColor: theme.surfaceContainerHighest }}>
-            <div className="h-full rounded-full" style={{ width: `${(st.mana / st.maxMana) * 100}%`, backgroundColor: theme.primary }} />
+          {/* 蓝量条 + 墨韵绝技条（满值按 Q 或点击释放） */}
+          <div className="flex items-center gap-2">
+            <div className="h-2 flex-1 overflow-hidden rounded-full" style={{ backgroundColor: theme.surfaceContainerHighest }} title="蓝量">
+              <div className="h-full rounded-full" style={{ width: `${(st.mana / st.maxMana) * 100}%`, backgroundColor: theme.primary }} />
+            </div>
+            <AospRippleSurface className="shrink-0 rounded-full" color={ctx.rippleColor}>
+              <button type="button" data-ink-burst onClick={e => fireInkBurst(e.currentTarget)}
+                aria-label={`挥毫大招，当前墨韵 ${inkVal}%`}
+                title="满韵按 Q 或点击释放：全场重击 + 凝墨 + 回春"
+                className="flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold font-mono tabular-nums focus-visible:outline-2"
+                style={{ borderColor: inkReady ? theme.tertiary : theme.outlineVariant,
+                  backgroundColor: inkReady ? theme.tertiary : theme.surfaceContainer,
+                  color: inkReady ? theme.onTertiary : theme.onSurfaceVariant,
+                  outlineColor: theme.tertiary }}>
+                <span>{inkReady ? '挥毫就绪' : '墨韵'}</span>
+                <span>{inkVal}%</span>
+              </button>
+            </AospRippleSurface>
           </div>
           {/* 棋盘按视口高度封顶：旧版 3:4 + 满宽在窄屏可高达 1000px+，
               手牌被推到屏外，拖放根本无法一屏完成。固定高度 + aspect-ratio
@@ -315,26 +405,73 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                   color: c.alive ? theme.onPrimaryContainer : theme.onSurfaceVariant,
                   border: `1px solid ${theme.outlineVariant}` }}>{c.char}</div>
             ))}
-            {/* 单位 */}
+            {/* 实时字理连线：同旁(次色) / 相生(主色虚线) / 可合字(强调色实线) */}
+            {synergyLinks.length > 0 && <svg data-synergy-links aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+              {synergyLinks.map((lnk, i) => <line key={`${lnk.a.id}-${lnk.b.id}-${i}`}
+                x1={lnk.a.x * 100} y1={lnk.a.y * 100} x2={lnk.b.x * 100} y2={lnk.b.y * 100}
+                stroke={lnk.kind === 'fusion' ? theme.tertiary : lnk.kind === 'generate' ? theme.primary : theme.secondary}
+                strokeWidth={lnk.kind === 'fusion' ? 2.4 : 1.5}
+                strokeDasharray={lnk.kind === 'generate' ? '4 3' : undefined}
+                opacity={lnk.kind === 'fusion' ? 0.85 : 0.48}
+                vectorEffect="non-scaling-stroke" />)}
+            </svg>}
+            {/* 单位（可点选查看字理档案） */}
             {st.units.filter(u => u.alive).map(u => (
-              <div key={u.id} className="pointer-events-none absolute flex h-8 w-8 items-center justify-center rounded-full text-sm font-black"
+              <button type="button" key={u.id} onClick={() => setInspectId(v => v === u.id ? null : u.id)}
+                aria-label={`${u.team === 'player' ? '我方' : '敌方'}${u.char}，血量 ${Math.round(u.hp)}/${u.maxHp}`}
+                className="absolute flex h-8 w-8 items-center justify-center rounded-full text-sm font-black focus-visible:outline-2"
                 style={{ left: `${u.x * 100}%`, top: `${u.y * 100}%`, transform: 'translate(-50%,-50%)',
                   fontFamily: ctx.decor.font('glyph'),
                   backgroundColor: !reduceMotion && u.flashMs > 0 ? theme.tertiaryContainer
                     : u.team === 'player' ? theme.primary : theme.secondary,
                   color: !reduceMotion && u.flashMs > 0 ? theme.onTertiaryContainer
                     : u.team === 'player' ? theme.onPrimary : theme.onSecondary,
-                  boxShadow: u.frozenMs > 0 ? `0 0 0 2px ${theme.outline}` : undefined,
+                  boxShadow: inspectId === u.id ? `0 0 0 3px ${theme.tertiary}`
+                    : u.frozenMs > 0 ? `0 0 0 2px ${theme.outline}` : undefined,
                   border: u.fused ? `2px solid ${theme.tertiary}` : undefined,
-                  opacity: u.frozenMs > 0 ? 0.65 : 1 }}>
+                  opacity: u.frozenMs > 0 ? 0.65 : 1,
+                  outlineColor: theme.tertiary }}>
                 {u.char}
                 {u.fused && <span data-fused-mark className="absolute -right-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold"
-                  style={{ backgroundColor: theme.tertiary, color: theme.onTertiary }}>合</span>}
+                  style={{ backgroundColor: theme.tertiary, color: theme.onTertiary }}>{u.fusionTier === 2 ? '极' : '合'}</span>}
                 <span className="absolute -bottom-2 left-1/2 h-0.5 -translate-x-1/2"
                   style={{ width: `${Math.max(0, u.hp / u.maxHp) * 26}px`,
                     backgroundColor: u.team === 'player' ? theme.primary : theme.secondary }} />
-              </div>
+              </button>
             ))}
+            {/* 单位点选浮卡 */}
+            {inspected && (() => {
+              const g = glyphOf(inspected.char);
+              const tb = terrainBonusFor(st.terrain, inspected.x, inspected.y, inspected.char, inspected.type);
+              const tbTags = formatStatBonusList(tb as Record<string, number | undefined>);
+              return <div data-unit-inspector className="absolute bottom-2 left-2 right-2 z-40 rounded-2xl border p-2.5 text-[11px] backdrop-blur-md"
+                style={{ backgroundColor: theme.surfaceContainer + 'f0', borderColor: theme.outlineVariant, color: theme.onSurface }}
+                onClick={() => setInspectId(null)}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm font-black">{inspected.char}</span>
+                    <span className="rounded-full border px-1.5 py-0 text-[10px]" style={{ borderColor: theme.outlineVariant }}>
+                      {inspected.team === 'player' ? '我方' : '敌方'}
+                    </span>
+                    {inspected.fused && <span className="rounded-full px-1.5 py-0 text-[10px] font-semibold"
+                      style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}>
+                      {inspected.fusionTier === 2 ? '二阶合体' : '一阶合体'}
+                    </span>}
+                  </div>
+                  <div className="flex items-center gap-1.5 font-mono tabular-nums" style={{ color: theme.onSurfaceVariant }}>
+                    <span>血 {Math.round(inspected.hp)}/{inspected.maxHp}</span>
+                    <span>攻 {Math.round(inspected.atk)}</span>
+                  </div>
+                </div>
+                {g && <div className="mt-1.5 flex flex-wrap gap-1" style={{ color: theme.onSurfaceVariant }}>
+                  {[g.element, `${g.strokes}画`, g.structure, `${g.radical}部`, ...tbTags.map(t => `地形 ${t}`)].map(tag => (
+                    <span key={tag} className="rounded-full border px-1.5 py-0 text-[10px]"
+                      style={{ borderColor: theme.outlineVariant }}>{tag}</span>
+                  ))}
+                </div>}
+              </div>;
+            })()}
             {ghost && dragPos && dragId !== null && (
               <div className={`pointer-events-none absolute flex h-10 w-10 items-center justify-center rounded-full border-2 text-lg font-black ${reduceMotion ? '' : 'border-dashed'}`}
                 style={{ left: `${ghost.x * 100}%`, top: `${ghost.y * 100}%`, transform: 'translate(-50%,-50%)',
@@ -360,9 +497,10 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
         {/* 手牌是舞台底边的连续托盘，不再单独一栏卡片 */}
         <div data-hand-tray className="mt-auto border-t pt-2"
           style={{ borderColor: theme.outlineVariant }}>
-          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-            <span className="text-sm font-bold">手牌 · 拖到我方半区落子</span>
-            <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>轻点可快速落子</span>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-sm font-bold">手牌</span>
+            <InfoButton ctx={ctx} label="操作说明"
+              text="拖动卡牌到我方半区落子，或轻点快速落子；墨韵满时点击按钮或按 Q 释放“挥毫”，按 P 暂停。" />
           </div>
           <div ref={handSq.rowRef} data-squeeze-row="hand" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {st.hand.map((id, hi) => {
@@ -387,7 +525,7 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                     touchAction: 'none', WebkitUserSelect: 'none', userSelect: 'none', WebkitTouchCallout: 'none' }}>
                   <span data-stroke-badge className="absolute right-1 top-1 rounded-full px-1 text-[9px] font-bold"
                     style={{ backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}
-                    title={`${strokesOf(s.name)} 画 · 连续按笔画递增/递减落子可成笔势`}>{strokesOf(s.name)} 画</span>
+                    title={`${strokesOf(s.name)} 画，连续按笔画递增或递减落子可成笔势`}>{strokesOf(s.name)} 画</span>
                   <span className="text-2xl font-black" style={{ fontFamily: ctx.decor.font('glyph') }}>{s.name}</span>
                   <span className="text-[10px] font-mono" style={{ color: theme.onSurfaceVariant }}>{s.manaCost} 蓝</span>
                 </button>
@@ -407,34 +545,51 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
         <Panel theme={theme} className="space-y-2">
           <div className="text-sm font-bold">战术指令</div>
           <div className="grid grid-cols-2 gap-2">
-            {TACTICS.map(t => <AospRippleSurface color={ctx.rippleColor} key={t.id} className="rounded-2xl">
-              <button type="button" onClick={e => {
-                if (!applyTactic(st, t.id)) { ctx.toast('蓝量不足'); playScene(e.currentTarget, 'shake', ctx.motion.active); }
-                else {
-                  spawnTacticFx(fxRef.current, performance.now());
-                  playScene(e.currentTarget, 'success', ctx.motion.active);
-                  haptic(ctx.motion, 14);
-                }
-              }}
-                className="w-full rounded-2xl border p-2 text-left"
-                style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainer, color: theme.onSurface }}>
-                <div className="text-xs font-bold">{t.name} · {t.cost} 蓝</div>
-                <div className="text-[10px]" style={{ color: theme.onSurfaceVariant }}>{t.desc}</div>
-              </button>
-            </AospRippleSurface>)}
+            {TACTICS.map(t => {
+              const fuseHint = t.id === 'fuse'
+                ? fusionPreview
+                  ? `${fusionPreview.recipe.tier === 2 ? '二阶' : '可合'}：${fusionPreview.pair[0].char}+${fusionPreview.pair[1].char}→${fusionPreview.recipe.result}`
+                  : '无配方（拆字为锋）'
+                : t.desc;
+              return <AospRippleSurface color={ctx.rippleColor} key={t.id} className="rounded-2xl">
+                <button type="button" onClick={e => {
+                  if (!applyTactic(st, t.id)) { ctx.toast('蓝量不足'); playScene(e.currentTarget, 'shake', ctx.motion.active); }
+                  else {
+                    spawnTacticFx(fxRef.current, performance.now());
+                    playScene(e.currentTarget, 'success', ctx.motion.active);
+                    haptic(ctx.motion, 14);
+                  }
+                }}
+                  className="w-full rounded-2xl border p-2 text-left"
+                  style={{ borderColor: t.id === 'fuse' && fusionPreview ? theme.tertiary : theme.outlineVariant,
+                    backgroundColor: t.id === 'fuse' && fusionPreview ? theme.tertiaryContainer : theme.surfaceContainer,
+                    color: t.id === 'fuse' && fusionPreview ? theme.onTertiaryContainer : theme.onSurface }}>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-bold">{t.name}</span>
+                    <span className="rounded-full border px-1.5 py-0 text-[10px] font-mono tabular-nums"
+                      style={{ borderColor: theme.outlineVariant }}>{t.cost} 蓝</span>
+                  </div>
+                  <div className="mt-0.5 text-[10px]" style={{ color: t.id === 'fuse' && fusionPreview ? theme.onTertiaryContainer : theme.onSurfaceVariant }}>{fuseHint}</div>
+                </button>
+              </AospRippleSurface>;
+            })}
           </div>
-          <div className="flex items-center gap-2 pt-1">
+          <button type="button" onClick={() => prog.updateSettings({ autoDeploy: !snap.settings.autoDeploy })}
+            className="flex w-full items-center gap-2 rounded-xl px-1 py-1 text-left">
             <MdcCheckboxAvd state={snap.settings.autoDeploy ? 'checked' : 'unchecked'} size={18}
               boxColor={theme.primary} iconColor={theme.onPrimary} outlineColor={theme.onSurfaceVariant}
               ariaLabel="自动部署" />
-            <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>自动部署（可在设置页切换）</span>
-          </div>
+            <span className="text-xs" style={{ color: theme.onSurfaceVariant }}>
+              自动部署（{snap.settings.autoDeploy ? '已开启' : '点击开启'}）
+            </span>
+          </button>
         </Panel>
         <Panel theme={theme}>
           <div className="mb-2 text-sm font-bold">战报</div>
           <div className="max-h-64 space-y-1 overflow-y-auto text-xs font-mono"
             style={{ color: theme.onSurfaceVariant, fontFamily: ctx.decor.font('mono') }}>
-            {st.log.map((l, i) => <div key={i}>· {l}</div>)}
+            {st.log.map((l, i) => <div key={i} className="rounded-lg px-2 py-0.5"
+              style={{ backgroundColor: i === 0 ? theme.surfaceContainer : 'transparent' }}>{l}</div>)}
           </div>
         </Panel>
         <RButton theme={theme} onClick={() => ctx.go('start')}>撤退回主菜单</RButton>
@@ -488,16 +643,19 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
                 <div className="text-base font-bold">{v}</div>
               </div>)}
             </div>
-            {lastReward?.mvpId != null && <div className="mt-2 rounded-2xl p-3"
+            {lastReward?.mvpId != null && <div className="mt-2 flex flex-wrap items-center gap-2 rounded-2xl p-3"
               style={{ backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}>
-              <span className="text-xs">本场 MVP</span> · <span className="text-lg font-black">
-                {SOLDIER_DATA.find(v => v.id === lastReward?.mvpId)?.name}</span> 造成 {lastReward?.mvpDamage} 伤害
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                style={{ backgroundColor: theme.primary, color: theme.onPrimary }}>MVP</span>
+              <span className="text-lg font-black">
+                {SOLDIER_DATA.find(v => v.id === lastReward?.mvpId)?.name}</span>
+              <span className="text-xs">造成 {lastReward?.mvpDamage} 伤害</span>
             </div>}
             {!!lastReward?.gained.length && <div className="mt-2 text-xs" style={{ color: theme.primary }}>
               成就解锁：{lastReward.gained.join('、')}</div>}
           </div>
           <div className="mt-3 max-h-28 overflow-y-auto text-xs" style={{ color: theme.onSurfaceVariant }}>
-            {lastReward?.fragments.map((f, i) => <div key={i}>「{f.name}」碎片 +{f.amount}</div>)}
+            {lastReward?.fragments.map((f, i) => <div key={i}>“{f.name}”碎片 +{f.amount}</div>)}
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <RButton theme={theme} filled onClick={() => {
@@ -510,9 +668,4 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
       </div>
     )}
   </div>;
-}
-
-function isBoss(level: number) {
-  // 与 content.isBossLevel 同义，避免循环引用 UI → 内容层的额外 import
-  return [5, 10, 13, 16, 20, 23, 27, 30].includes(level);
 }

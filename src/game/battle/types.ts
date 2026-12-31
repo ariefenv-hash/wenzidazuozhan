@@ -30,6 +30,8 @@ export interface Unit {
   fused: boolean;
   /** 合字的来源两字，用于战报与图鉴 */
   fusionFrom?: [string, string];
+  /** 合字阶数（1 = 一阶，2 = 二阶破境） */
+  fusionTier?: 1 | 2;
 }
 
 export interface Wall { x: number; y: number; hp: number; maxHp: number; alive: boolean; team: 'player' | 'enemy'; type: 'wall'; }
@@ -59,6 +61,9 @@ export interface BattleMetrics {
   radicalBest: number;
   generateBest: number;
   tempoChains: number;
+  /** 二阶合字次数 / 挥毫释放次数 */
+  tier2Fusions?: number;
+  inkStrikes?: number;
 }
 
 export interface BattleEventState { name: string; desc: string; remainingMs: number; kind: string; }
@@ -95,6 +100,10 @@ export interface BattleState {
   fusionCount: number;
   /** 笔势：按手动落子笔画数累积的节奏状态 */
   tempo: TempoState;
+  /** 墨韵值（0..100），满值可主动释放「挥毫」大招 */
+  ink?: number;
+  /** 战斗暂停开关 */
+  paused?: boolean;
   /** 每次状态变化的回调，由 React 订阅 */
   onFrame?: (s: BattleState) => void;
   onLog?: (msg: string) => void;

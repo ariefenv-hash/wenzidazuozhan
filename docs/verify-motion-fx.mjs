@@ -89,8 +89,11 @@ const fxCollect = p => p.evaluate(() => {
   await p.locator('[aria-label="触感反馈开关"]').first().click(); await p.waitForTimeout(120);
   ck('触感开关写入 localStorage=on',
     await p.evaluate(() => localStorage.getItem('words-war-haptic-v1')) === 'on');
+  // 升级版把口径收进 InfoButton → toast，点开读真实文案（比扫 innerText 更严）
+  await p.getByRole('button', { name: '动效与反馈说明' }).click(); await p.waitForTimeout(220);
+  const motionToast = await p.locator('[data-toast-stage]').innerText().catch(() => '');
   ck('设置页写明减少动效接管口径',
-    (await p.locator('main').innerText()).includes('路由入场'));
+    motionToast.includes('路由入场、抽屉进出、按压回弹与暴击微震'), motionToast.slice(0, 90));
 
   // 明暗过渡
   const sw = p.locator('header button[aria-label^="切换到"]').first();
@@ -178,6 +181,9 @@ const fxCollect = p => p.evaluate(() => {
         headquarters: { camp: { level: 1, hp: 90, maxHp: 90, mana: 200, maxMana: 200, hpPerLevel: 40, manaPerLevel: 2 } },
         settings: { difficulty: 1, battleSpeed: 3, autoDeploy: true, sound: false, reduceMotion: false } }, ticks: 90 },
     { over: { deployedIds: [11, 7, 16, 12, 3, 15], soldiers: lv30 }, ticks: 70 },
+    // thrust 来自 w-mao（奴/旗/日）；三者同场 + lv30 保证长枪突刺形态稳定出现
+    { over: { deployedIds: [5, 13, 19, 3, 15, 10], soldiers: lv30,
+        settings: { difficulty: 1, battleSpeed: 3, autoDeploy: true, sound: false, reduceMotion: false } }, ticks: 120 },
   ];
   const seen = {};
   let maxIds = 0, lines = 0, pe = 'none', errsAll = [], httpAll = [];
@@ -231,7 +237,7 @@ const fxCollect = p => p.evaluate(() => {
   await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).first().click(); await p.waitForTimeout(80);
   ck('减少动效下路由不播放入场动画', (await cnt(p, '[data-route-stage]')) === c0, c0);
   ck('设置页提示减少动效已接管',
-    (await p.locator('main').innerText()).includes('减少动效」已开启'));
+    (await p.locator('main').innerText()).includes('界面动效、战斗特效与触感均已暂停'));
   await p.getByRole('button', { name: '出征' }).first().click(); await p.waitForTimeout(150);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(600);
   const bbi = await p.locator('main button').filter({ hasText: /蓝/ }).first().boundingBox();

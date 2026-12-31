@@ -95,9 +95,9 @@ await p.locator('[data-drawer="sheet"] button').filter({ hasText: '设置' }).fi
 await p.waitForTimeout(600);
 await p.locator('main button').filter({ hasText: '前往取色' }).first().click();
 await p.waitForTimeout(700);
-const seedChip = await p.locator('[aria-label="冰青 · Split"]').count();
-ck('取色屏显示默认种子「冰青 · Split」', seedChip === 1, String(seedChip));
-const seedTitle = await p.locator('[title*="冰青 · Split"]').first().getAttribute('title').catch(() => '');
+const seedChip = await p.locator('[aria-label="冰青（双色分区）"]').count();
+ck('取色屏显示默认种子「冰青（双色分区）」', seedChip === 1, String(seedChip));
+const seedTitle = await p.locator('[title*="冰青（双色分区）"]').first().getAttribute('title').catch(() => '');
 ck('种子标题带 #00687A', (seedTitle || '').includes('#00687A'), seedTitle || '');
 
 // ── 5. 视口与错误 ──
