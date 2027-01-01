@@ -19,13 +19,19 @@ export function spawnEnemyWave(state: BattleState) {
   const available = pool.length ? pool : SOLDIER_DATA.slice(0, 3);
   for (let i = 0; i < count; i++) {
     const template = available[Math.floor(Math.random() * available.length)];
-    const x = 0.1 + Math.random() * 0.8;
+    // 波次按路集中：让玩家能用编队序列的落位带去对应拦截，而非纯数量堆叠
+    const lane = wave % CONFIG.DEPLOY_PLAN.laneX.length;
+    const x = CONFIG.DEPLOY_PLAN.laneX[lane] + (Math.random() - 0.5) * 0.18;
     const y = CONFIG.ENEMY_SPAWN_MIN_Y + Math.random() * (CONFIG.ENEMY_SPAWN_MAX_Y - CONFIG.ENEMY_SPAWN_MIN_Y);
     const scale = 1 + (level - 1 + modeScale) * CONFIG.AI_STAT_SCALE_PER_LEVEL * (isBossLevel(level) ? 1.45 : 1);
     const unit = createUnit(template, x, y, 'enemy', state, scale);
     state.units.push(unit);
   }
   state.wave += 1;
-  state.aiCooldown = Math.max(CONFIG.AI_MIN_COOLDOWN, CONFIG.AI_BASE_COOLDOWN - (level - 1 + modeScale) * CONFIG.AI_COOLDOWN_STEP);
-  state.log.unshift(`敌军第 ${state.wave} 波抵达（${count} 字）`);
+  const base = Math.max(CONFIG.AI_MIN_COOLDOWN, CONFIG.AI_BASE_COOLDOWN - (level - 1 + modeScale) * CONFIG.AI_COOLDOWN_STEP);
+  // 4 波一轮：前 3 波波内紧、第 4 波为间隙；(3*0.88+1.36)/4 = 1.0，平均产出不变
+  const ph = CONFIG.WAVE_PHASE;
+  const inBreather = state.wave % ph.groupSize === 0;
+  state.aiCooldown = base * (inBreather ? ph.breatherScale : ph.innerScale);
+  state.log.unshift(`敌军第 ${state.wave} 波抵达（${count} 字）${inBreather ? ' · 波间间隙' : ''}`);
 }

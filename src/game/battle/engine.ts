@@ -93,6 +93,8 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     tempo: emptyTempo(),
     ink: 0,
     glyphElements: {},
+    deployPlan: [],
+    planCursor: 0,
     glyphAssignCooldownMs: 0,
     glyphAssignCount: 0,
     paused: false,
@@ -311,7 +313,41 @@ export function fusePair(state: BattleState, a: Unit, b: Unit): boolean {
   return res.fused;
 }
 
-/** 理盘·赋行：战中可改字的五行；每行配额 + 墨韵代价 + 冷却，防一键最优 */
+/** 字盘·编队序列：玩家配置「哪几个字、按什么顺序、落在哪一路」，系统只负责按蓝量执行 */
+export function setDeployPlan(state: BattleState, slots: { id: number; lane: 0 | 1 | 2 }[]): { ok: boolean; reason?: string } {
+  const clean = slots.slice(0, CONFIG.DEPLOY_PLAN.maxSlots)
+    .filter(v => state.hand.includes(v.id) && [0, 1, 2].includes(v.lane));
+  if (clean.length !== slots.slice(0, CONFIG.DEPLOY_PLAN.maxSlots).length)
+    return { ok: false, reason: '序列含不可用字或落位带' };
+  state.deployPlan = clean.map(v => ({ id: v.id, lane: v.lane }));
+  state.planCursor = 0;
+  state.log.unshift(clean.length
+    ? `编队序列已设定：${clean.map(v => `${SOLDIER_DATA.find(s => s.id === v.id)?.name ?? '?'}→${['左', '中', '右'][v.lane]}路`).join(' / ')}`
+    : '编队序列已清空，自动部署回落为手牌轮转');
+  notify();
+  return { ok: true };
+}
+
+/** 按序列投放 n 个字；返回实际成功投放数。手动「整队投放」与自动部署共用同一条执行路径 */
+export function runDeployPlan(state: BattleState, limit: number): number {
+  const plan = state.deployPlan ?? [];
+  if (!plan.length || state.gameOver) return 0;
+  let done = 0;
+  for (let k = 0; k < limit; k++) {
+    const slot = plan[(state.planCursor ?? 0) % plan.length];
+    const s = SOLDIER_DATA.find(v => v.id === slot.id);
+    if (!s || state.mana < s.manaCost + CONFIG.DEPLOY_PLAN.autoReserve) break;
+    const x = CONFIG.DEPLOY_PLAN.laneX[slot.lane] + (Math.random() - 0.5) * 0.1;
+    const y = 0.62 + Math.random() * 0.28;
+    if (!deployById(state, slot.id, x, y)) break;
+    state.planCursor = (state.planCursor ?? 0) + 1;
+    done++;
+  }
+  if (done) notify();
+  return done;
+}
+
+/** 理盘·赋行：战中可改字的五行；每行配额 + 每局次数 + 冷却，不占蓝量也不占墨韵 */
 export function assignGlyphElement(state: BattleState, char: string, el: WuXing): { ok: boolean; reason?: string } {
   if (state.gameOver) return { ok: false, reason: '战斗已结束' };
   if (!WU_XING.includes(el)) return { ok: false, reason: '未知五行' };
@@ -319,16 +355,16 @@ export function assignGlyphElement(state: BattleState, char: string, el: WuXing)
   const owned = state.hand.some(id => SOLDIER_DATA.find(s => s.id === id)?.name === char)
     || state.units.some(u => u.alive && u.team === 'player' && u.char === char);
   if (!owned) return { ok: false, reason: '该字不在本局可用字中' };
-  if ((state.ink ?? 0) < GLYPH_ASSIGN.inkCost) return { ok: false, reason: `墨韵不足 ${GLYPH_ASSIGN.inkCost}` };
+  if (state.glyphAssignCount >= GLYPH_ASSIGN.maxPerBattle)
+    return { ok: false, reason: `本局赋行次数已用尽（${GLYPH_ASSIGN.maxPerBattle}）` };
   const others = Object.entries(state.glyphElements).filter(([c, v]) => c !== char && v === el).length;
   if (state.glyphElements[char] !== el && others >= GLYPH_ASSIGN.quotaPerElement)
     return { ok: false, reason: `「${el}」行配额已满（${GLYPH_ASSIGN.quotaPerElement} 字）` };
-  state.ink = (state.ink ?? 0) - GLYPH_ASSIGN.inkCost;
   if (el === elementOfBase(char)) delete state.glyphElements[char];
   else state.glyphElements[char] = el;
   state.glyphAssignCooldownMs = GLYPH_ASSIGN.cooldownMs;
   state.glyphAssignCount += 1;
-  state.log.unshift(`赋行：「${char}」改隶 ${el}（墨韵 −${GLYPH_ASSIGN.inkCost}，冷却 ${GLYPH_ASSIGN.cooldownMs / 1000}s）`);
+  state.log.unshift(`赋行：「${char}」改隶 ${el}（第 ${state.glyphAssignCount}/${GLYPH_ASSIGN.maxPerBattle} 次，冷却 ${GLYPH_ASSIGN.cooldownMs / 1000}s）`);
   notify();
   return { ok: true };
 }
@@ -391,11 +427,15 @@ export function stepBattle(state: BattleState, dtSec: number) {
     state.eventTimer = 0; triggerEvent(state);
   }
 
-  // 自动部署（设置项开启时，蓝量够就按手牌顺序在下半区落子）
+  // 自动部署 = 执行玩家配置的编队序列（配置权归玩家，执行权归系统）；
+  // 未配置序列时回落到旧的手牌轮转，保证既有局不受影响。
   if (game.settings.autoDeploy && state.mode !== 'arena' && state.units.filter(u => u.team === 'player').length < 10) {
-    const s = SOLDIER_DATA.find(v => v.id === state.hand[Math.floor(state.elapsedMs / 900) % state.hand.length]);
-    if (s && state.mana >= s.manaCost + 4) {
-      deployById(state, s.id, 0.18 + Math.random() * 0.64, 0.62 + Math.random() * 0.28);
+    if (state.deployPlan?.length) runDeployPlan(state, 1);
+    else {
+      const s = SOLDIER_DATA.find(v => v.id === state.hand[Math.floor(state.elapsedMs / 900) % state.hand.length]);
+      if (s && state.mana >= s.manaCost + 4) {
+        deployById(state, s.id, 0.18 + Math.random() * 0.64, 0.62 + Math.random() * 0.28);
+      }
     }
   }
 

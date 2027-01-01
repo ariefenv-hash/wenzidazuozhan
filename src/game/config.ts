@@ -32,6 +32,10 @@ export const CONFIG = {
   AI_BASE_COUNT: 1,
   AI_MAX_COUNT: 3,
   AI_STAT_SCALE_PER_LEVEL: 0.05,
+  /** 波群节奏：每 4 波一轮，前 3 波波内较密、第 4 波为可预告的间隙；平均产出不变 */
+  WAVE_PHASE: { groupSize: 4, innerScale: 0.88, breatherScale: 1.36 },
+  /** 编队序列：最多 6 条、一次「整队投放」最多 3 字、落位带中心 x */
+  DEPLOY_PLAN: { maxSlots: 6, flushLimit: 3, laneX: [0.22, 0.5, 0.78], autoReserve: 4 },
 
   REWARD: { gold: 50, diamond: 25, exp: 5, kinds: 8, fragMin: 3, fragMax: 8 },
 

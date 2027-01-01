@@ -62,6 +62,10 @@ const shell = () => ({
       tempoTrack: e.querySelectorAll('[data-tempo-track]').length,
       inkRing: e.querySelectorAll('[data-ink-ring]').length,
       anchors: e.querySelectorAll('[data-li-anchor]').length,
+      planPanel: e.querySelectorAll('[data-deploy-plan]').length,
+      addBtns: e.querySelectorAll('[data-plan-add]').length,
+      flushBtn: e.querySelectorAll('[data-flush-plan]').length,
+      wavePhase: e.querySelectorAll('[data-wave-phase]').length,
       hud: e.querySelectorAll('[data-mechanics-hud]').length } : null; })(),
   ziPan: (() => { const e = document.querySelector('[data-battle-stage] > div > .rounded-3xl.p-5');
     const r = e?.getBoundingClientRect(); return r ? { x: r.x, w: r.width, right: r.right } : null; })(),
@@ -106,7 +110,11 @@ const shell = () => ({
   ck('理盘为布局分屏（340–460px，与字盘并排不重叠）', !!s.liPan && !!s.ziPan
      && s.liPan.w >= 340 && s.liPan.w <= 460 && s.liPan.x >= s.ziPan.right - 2,
      `${s.liPan?.w} / ${s.ziPan?.right}→${s.liPan?.x}`);
-  ck('理盘分区锚点条 6 段常驻', !!s.liPan && s.liPan.anchors === 6, String(s.liPan?.anchors));
+  ck('理盘分区锚点条 7 段常驻（含编队）', !!s.liPan && s.liPan.anchors === 7, String(s.liPan?.anchors));
+  ck('理盘含编队序列面板与手牌加字入口', !!s.liPan && s.liPan.planPanel === 1
+     && s.liPan.addBtns >= 3 && s.liPan.flushBtn === 1, `${s.liPan?.addBtns}/${s.liPan?.flushBtn}`);
+  ck('理盘含波次相位预告', !!s.liPan && s.liPan.wavePhase === 1
+     && /下一波/.test(s.liPan.text), String(s.liPan?.wavePhase));
   ck('理盘承载 5 行环 / 8 成语位 / 赋行控件 / 笔势轨道 / 墨韵环 / 机制 HUD',
      !!s.liPan && s.liPan.elementSlots === 5 && s.liPan.idiomSlots === 8
      && s.liPan.assignBtns > 0 && s.liPan.tempoTrack === 1 && s.liPan.inkRing === 1 && s.liPan.hud === 1,
@@ -180,6 +188,33 @@ const shell = () => ({
   ck('撤退后 header 恢复常规顶栏', back.headerPos === 'sticky' && back.headerBtns <= 4,
      `${back.headerPos}/${back.headerBtns}`);
   ck('B 段零 pageerror', errs.length === 0, errs.join(' | '));
+  await ctx.close();
+}
+
+
+// ── C. 编队序列与波次预告（真交互）────────────────────────
+{
+  const { ctx, p, errs } = await open(1280, 900);
+  await enterBattle(p);
+  const adds = p.locator('[data-plan-add]');
+  ck('手牌加字入口齐备', await adds.count() >= 3, String(await adds.count()));
+  await adds.nth(0).click(); await p.waitForTimeout(200);
+  await adds.nth(1).click(); await p.waitForTimeout(200);
+  ck('点手牌可编入序列', await p.locator('[data-plan-slot]').count() === 2,
+     String(await p.locator('[data-plan-slot]').count()));
+  const slot0 = p.locator('[data-plan-slot="0"]');
+  const beforeLane = await slot0.innerText();
+  await slot0.click(); await p.waitForTimeout(200);
+  ck('序列条目可切换落位带', (await slot0.innerText()) !== beforeLane,
+     `${beforeLane} → ${await slot0.innerText()}`);
+  ck('波次相位常驻预告', /下一波/.test(await p.locator('[data-wave-phase]').innerText()));
+  const n0 = Number(((await p.locator('main').innerText()).match(/场上\s*(\d+)/) || [0, 0])[1]);
+  await p.locator('[data-flush-plan]').click(); await p.waitForTimeout(500);
+  const n1 = Number(((await p.locator('main').innerText()).match(/场上\s*(\d+)/) || [0, 0])[1]);
+  ck('整队投放一次落多字', n1 > n0, `${n0} -> ${n1}`);
+  await p.locator('[data-plan-remove="0"]').click(); await p.waitForTimeout(200);
+  ck('序列条目可移除', await p.locator('[data-plan-slot]').count() === 1);
+  ck('C 段零 pageerror', errs.length === 0, errs.join(' | '));
   await ctx.close();
 }
 

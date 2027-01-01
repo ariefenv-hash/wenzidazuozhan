@@ -104,6 +104,10 @@ export interface BattleState {
   ink?: number;
   /** 理盘：战中赋行覆盖（字 → 五行），只在 BattleState 内，不入存档 */
   glyphElements: Record<string, WuXing>;
+  /** 字盘·编队序列：玩家配置的出兵序列（字 + 落位带），自动部署只执行此序列 */
+  deployPlan: { id: number; lane: 0 | 1 | 2 }[];
+  /** 编队序列执行游标 */
+  planCursor: number;
   /** 理盘：赋行冷却剩余（ms）与本场赋行次数，防止每帧挑克制属性 */
   glyphAssignCooldownMs: number;
   glyphAssignCount: number;

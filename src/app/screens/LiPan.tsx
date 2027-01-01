@@ -21,6 +21,7 @@ import { BattleState, Unit } from '../../game/battle/types';
 import * as prog from '../../game/progression';
 import { InfoButton, Panel, RButton } from './GameScreens';
 import { stateElement } from '../../game/battle/combat';
+import { CONFIG } from '../../game/config';
 import {
   WU_XING, WuXing, GLYPH_ASSIGN, glyphOf, TERRAINS, terrainAt, strokesOf, TEMPO_BONUS,
   RADICAL_BONUS, GENERATE_BONUS, activeIdiomsForChars, IDIOM_SYNERGIES,
@@ -38,10 +39,12 @@ export interface LiPanProps {
   onInkBurst: (el: Element | null) => void;
   onFusePair: (a: Unit, b: Unit) => void;
   onAssign: (char: string, el: WuXing) => void;
+  onSetPlan: (slots: { id: number; lane: 0 | 1 | 2 }[]) => void;
+  onFlushPlan: (el: Element | null) => void;
 }
 
 const SECTIONS: { id: string; label: string }[] = [
-  { id: 'li-elements', label: '五行' }, { id: 'li-idioms', label: '成语' },
+  { id: 'li-plan', label: '编队' }, { id: 'li-elements', label: '五行' }, { id: 'li-idioms', label: '成语' },
   { id: 'li-fusion', label: '合字' }, { id: 'li-phase', label: '行笔' },
   { id: 'li-tactics', label: '战术' }, { id: 'li-log', label: '战报' },
 ];
@@ -51,7 +54,7 @@ const ELEMENT_DESC: Record<WuXing, string> = {
 };
 
 export function LiPan({ ctx, st, ghost, dragId, fusionPairs, fusionPreview,
-  onTactic, onInkBurst, onFusePair, onAssign }: LiPanProps) {
+  onTactic, onInkBurst, onFusePair, onAssign, onSetPlan, onFlushPlan }: LiPanProps) {
   const { theme } = ctx;
   const snap = useSyncExternalStore(subscribe, getSnapshot);
   const allies = st.units.filter(u => u.alive && u.team === 'player');
@@ -62,7 +65,8 @@ export function LiPan({ ctx, st, ghost, dragId, fusionPairs, fusionPreview,
   const inkVal = Math.min(INK_BURST.max, Math.round(st.ink ?? 0));
   const inkReady = inkVal >= INK_BURST.max;
   const cd = Math.ceil(st.glyphAssignCooldownMs / 1000);
-  const assignOk = cd === 0 && inkVal >= GLYPH_ASSIGN.inkCost;
+  const assignLeft = GLYPH_ASSIGN.maxPerBattle - st.glyphAssignCount;
+  const assignOk = cd === 0 && assignLeft > 0;
   const overrides = st.glyphElements ?? {};
   const phaseBuffs = st.timedBuffs.filter(b => b.team === 'player');
 
@@ -83,13 +87,64 @@ export function LiPan({ ctx, st, ghost, dragId, fusionPairs, fusionPreview,
         {sec.label}</button>)}
     </div>
 
+    <div id="li-plan" className="flex flex-col gap-3">
+    <Panel theme={theme} className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-sm font-bold">编队序列 · 主动配置</div>
+        <InfoButton ctx={ctx} label="编队规则"
+          text="配置「哪几个字、按什么顺序、落在哪一路」；开启自动部署后系统只按此序列执行，配置权始终在你手上，随时可改。未配置时回落为手牌轮转。点序列条目切换左/中/右路，点「整队投放」一次最多投 3 字。" />
+      </div>
+      <div data-deploy-plan className="flex flex-wrap gap-1.5">
+        {(st.deployPlan ?? []).length === 0
+          ? <span className="text-[11px]" style={{ color: theme.onSurfaceVariant }}>未设序列 · 从下方手牌点选加入</span>
+          : st.deployPlan.map((slot, i) => {
+              const sd = SOLDIER_DATA.find(v => v.id === slot.id);
+              return <span key={`${slot.id}-${i}`} className="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-bold"
+                style={{ borderColor: theme.primary, backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}>
+                <button type="button" data-plan-slot={i}
+                  onClick={() => onSetPlan(st.deployPlan.map((v, j) => j === i ? { ...v, lane: ((v.lane + 1) % 3) as 0 | 1 | 2 } : v))}
+                  className="font-bold" title="点切换落位带">{sd?.name ?? '?'}→{['左', '中', '右'][slot.lane]}</button>
+                <button type="button" data-plan-remove={i} aria-label={`移除 ${sd?.name ?? ''}`}
+                  onClick={() => onSetPlan(st.deployPlan.filter((_, j) => j !== i))}
+                  className="text-[13px] leading-none">×</button>
+              </span>;
+            })}
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {st.hand.map((id, i) => {
+          const sd = SOLDIER_DATA.find(v => v.id === id);
+          if (!sd) return null;
+          return <button key={`${id}-${i}`} type="button" data-plan-add={sd.name}
+            onClick={() => onSetPlan([...(st.deployPlan ?? []), { id, lane: 1 }])}
+            className="rounded-full border px-2 py-1 text-[11px] font-bold"
+            style={{ borderColor: theme.outlineVariant, backgroundColor: theme.surfaceContainerHigh, color: theme.onSurfaceVariant }}>
+            + {sd.name}
+          </button>;
+        })}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <AospRippleSurface className="shrink-0 rounded-full" color={ctx.rippleColor}>
+          <button type="button" data-flush-plan onClick={e => onFlushPlan(e.currentTarget)}
+            className="rounded-full border px-3 py-1.5 text-[11px] font-bold"
+            style={{ borderColor: theme.tertiary, backgroundColor: theme.tertiaryContainer, color: theme.onTertiaryContainer }}>
+            整队投放（一次最多 {CONFIG.DEPLOY_PLAN.flushLimit} 字）
+          </button>
+        </AospRippleSurface>
+        <span className="text-[10px]" style={{ color: theme.onSurfaceVariant }}>
+          游标 {st.planCursor} · 自动部署{/* 配置权提示 */}{' '}
+          {snap.settings.autoDeploy ? '正在执行你的序列' : '未开启'}
+        </span>
+      </div>
+    </Panel>
+    </div>
+
     <div id="li-elements" className="flex flex-col gap-3">
     {/* ① 五行环：全程常驻的元素态势，不是伤害帧顺带查的表 */}
     <Panel theme={theme} className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="text-sm font-bold">五行环 · 理盘</div>
         <InfoButton ctx={ctx} label="赋行规则"
-          text={`战中可改字的五行：每行最多 ${GLYPH_ASSIGN.quotaPerElement} 字，单次耗墨韵 ${GLYPH_ASSIGN.inkCost}、冷却 ${GLYPH_ASSIGN.cooldownMs / 1000}s。相生：木→火→土→金→水→木；相克：木→土→水→火→金→木。赋行与挥毫共用墨韵，属取舍而非一键最优。`} />
+          text={`战中可改字的五行：每行最多 ${GLYPH_ASSIGN.quotaPerElement} 字，本局共 ${GLYPH_ASSIGN.maxPerBattle} 次、冷却 ${GLYPH_ASSIGN.cooldownMs / 1000}s。不耗蓝量也不耗墨韵；墨韵专属挥毫，二者不互抢。相生：木→火→土→金→水→木；相克：木→土→水→火→金→木。`} />
       </div>
       <div className="grid grid-cols-5 gap-1.5">
         {WU_XING.map(el => {
@@ -106,8 +161,8 @@ export function LiPan({ ctx, st, ghost, dragId, fusionPairs, fusionPreview,
         })}
       </div>
       <div className="text-[11px]" style={{ color: assignOk ? theme.primary : theme.onSurfaceVariant }}>
-        {cd > 0 ? `赋行冷却 ${cd}s` : inkVal < GLYPH_ASSIGN.inkCost ? `墨韵不足（需 ${GLYPH_ASSIGN.inkCost}）` : '可赋行 · 选择字与行'}
-        {'　'}已赋行 {st.glyphAssignCount} 次
+        {cd > 0 ? `赋行冷却 ${cd}s` : assignLeft > 0 ? `可赋行 · 剩余 ${assignLeft} 次` : '本局赋行次数已用尽'}
+        {'　'}已赋行 {st.glyphAssignCount}/{GLYPH_ASSIGN.maxPerBattle} 次
       </div>
       <div className="space-y-1.5">
         {chars.map(c => {
@@ -202,6 +257,11 @@ export function LiPan({ ctx, st, ghost, dragId, fusionPairs, fusionPreview,
         <div data-chain-generate className="rounded-xl px-2 py-1.5" style={{ backgroundColor: theme.primaryContainer, color: theme.onPrimaryContainer }}>
           相生链 {st.metrics.generateBest} 字 · 每多一字 +{Math.round(GENERATE_BONUS.perLink * 100)}%
         </div>
+      </div>
+      <div data-wave-phase className="rounded-xl px-2 py-1.5 text-[11px] font-mono tabular-nums"
+        style={{ backgroundColor: theme.surfaceContainerHighest, color: theme.onSurfaceVariant }}>
+        下一波 {Math.max(0, st.aiCooldown - st.aiTimer).toFixed(1)}s · 第 {st.wave + 1} 波
+        {st.wave % CONFIG.WAVE_PHASE.groupSize === 0 ? '（波间间隙 · 可调编队）' : `（来袭 ${['左', '中', '右'][st.wave % 3]}路）`}
       </div>
       <div className="flex flex-wrap gap-1.5 text-[10px]" style={{ color: theme.onSurfaceVariant }}>
         {st.activeEvent && <span data-event-phase className="rounded-full border px-2 py-0.5"

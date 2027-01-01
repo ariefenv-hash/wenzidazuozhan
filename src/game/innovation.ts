@@ -111,9 +111,10 @@ export function wuXingRelation(a: WuXing, b: WuXing): WuXingRelation {
 
 /** 数值口径集中于此，便于调平与单测 */
 /** 理盘赋行：每行最多可覆盖的字数、单次墨韵代价与冷却（取舍，不可一键最优） */
+/** 赋行不占任何资源条（蓝量已是稀缺带宽，墨韵专属挥毫），靠三重决策稀缺性约束 */
 export const GLYPH_ASSIGN = {
   quotaPerElement: 2,
-  inkCost: 12,
+  maxPerBattle: 6,
   cooldownMs: 3000,
 };
 

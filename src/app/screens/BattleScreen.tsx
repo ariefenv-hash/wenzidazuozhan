@@ -12,7 +12,7 @@ import { CONFIG } from '../../game/config';
 import { TACTICS } from '../../game/content';
 import { subscribe, getSnapshot, game } from '../../game/state';
 import { initBattleState, stepBattle, deployById, useTactic as applyTactic, triggerInkBurst, lastReward, BattleMode, affixView,
-  listFusionPairs, fusePair, assignGlyphElement } from '../../game/battle/engine';
+  listFusionPairs, fusePair, assignGlyphElement, setDeployPlan, runDeployPlan } from '../../game/battle/engine';
 import { BattleState } from '../../game/battle/types';
 import { saveGame } from '../../game/storage';
 import * as prog from '../../game/progression';
@@ -476,6 +476,17 @@ export function BattleScreen({ ctx }: { ctx: AppCtx }) {
           const r = assignGlyphElement(st, char, el);
           if (!r.ok) ctx.toast(r.reason ?? '赋行失败');
           else { playScene(boardRef.current, 'success', ctx.motion.active); haptic(ctx.motion, 10); }
+        }}
+        onSetPlan={slots => {
+          const r = setDeployPlan(st, slots);
+          if (!r.ok) ctx.toast(r.reason ?? '编队设置失败');
+        }}
+        onFlushPlan={el => {
+          const n = runDeployPlan(st, CONFIG.DEPLOY_PLAN.flushLimit);
+          if (!n) { ctx.toast('无可投放序列或蓝量不足'); playScene(el, 'shake', ctx.motion.active); return; }
+          playScene(el, 'success', ctx.motion.active);
+          haptic(ctx.motion, 12);
+          ctx.toast(`整队投放 ${n} 字`);
         }} />
     </div>
 
