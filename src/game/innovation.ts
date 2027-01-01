@@ -110,6 +110,13 @@ export function wuXingRelation(a: WuXing, b: WuXing): WuXingRelation {
 }
 
 /** 数值口径集中于此，便于调平与单测 */
+/** 理盘赋行：每行最多可覆盖的字数、单次墨韵代价与冷却（取舍，不可一键最优） */
+export const GLYPH_ASSIGN = {
+  quotaPerElement: 2,
+  inkCost: 12,
+  cooldownMs: 3000,
+};
+
 export const WU_XING_BONUS = {
   /** 攻击者五行克目标：伤害倍率 */
   overcome: 1.18,
@@ -165,10 +172,11 @@ export function radicalChain(attacker: ChainNode, allies: ChainNode[]) {
 }
 
 /** 相生链：任一方向相生才连（沿用原 adjacentGenerate 语义） */
-export function generateChain(attacker: ChainNode, allies: ChainNode[]) {
+export function generateChain(attacker: ChainNode, allies: ChainNode[],
+  element: (char: string) => WuXing = elementOf) {
   return chainFrom(attacker, allies.filter(n => n !== attacker),
     (a, b) => {
-      const ea = elementOf(a.char), eb = elementOf(b.char);
+      const ea = element(a.char), eb = element(b.char);
       return wuXingRelation(ea, eb) === 'generate' || wuXingRelation(eb, ea) === 'generate';
     }, WU_XING_BONUS.adjacentRadius);
 }

@@ -117,7 +117,7 @@ const fxCollect = p => p.evaluate(() => {
   // 战斗屏交互
   await p.getByRole('button', { name: '出征' }).first().click(); await p.waitForTimeout(200);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(700);
-  const cards = p.locator('main button').filter({ hasText: /蓝/ });
+  const cards = p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ });
   const fieldOf = () => p.evaluate(() => Number((document.querySelector('main')?.innerText || '').match(/场上\s*(\d+)\s*字/)?.[1] ?? -1));
   ck('手牌按钮带可达性标签', (await cards.first().getAttribute('aria-label') || '').includes('轻点或回车'));
   const before = await fieldOf();
@@ -191,7 +191,7 @@ const fxCollect = p => p.evaluate(() => {
     const { ctx, p, errs, http } = await open(sc.over);
     errsAll = errsAll.concat(errs); httpAll = httpAll.concat(http);
     await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(650);
-    const cards = p.locator('main button').filter({ hasText: /蓝/ });
+    const cards = p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ });
     for (let i = 0; i < 6; i++) {
       const bbi = await cards.nth(i).boundingBox();
       if (bbi) { await p.mouse.move(bbi.x + bbi.width / 2, bbi.y + bbi.height / 2); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(60); }
@@ -240,7 +240,7 @@ const fxCollect = p => p.evaluate(() => {
     (await p.locator('main').innerText()).includes('界面动效、战斗特效与触感均已暂停'));
   await p.getByRole('button', { name: '出征' }).first().click(); await p.waitForTimeout(150);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(600);
-  const bbi = await p.locator('main button').filter({ hasText: /蓝/ }).first().boundingBox();
+  const bbi = await p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ }).first().boundingBox();
   if (bbi) { await p.mouse.move(bbi.x + bbi.width / 2, bbi.y + bbi.height / 2); await p.mouse.down(); await p.mouse.up(); }
   await p.waitForTimeout(2200);
   ck('减少动效下零战斗特效 DOM', (await fxCollect(p)).ids === 0);
@@ -254,7 +254,7 @@ const fxCollect = p => p.evaluate(() => {
   const { ctx, p, errs } = await open();
   await p.locator('header button[aria-label^="切换到"]').first().click(); await p.waitForTimeout(380);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(650);
-  const bb = await p.locator('main button').filter({ hasText: /蓝/ }).first().boundingBox();
+  const bb = await p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ }).first().boundingBox();
   if (bb) { await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.up(); }
   let color = null;
   for (let i = 0; i < 24; i++) {

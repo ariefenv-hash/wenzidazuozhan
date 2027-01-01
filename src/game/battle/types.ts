@@ -1,4 +1,4 @@
-import { TerrainCell, TempoState } from '../innovation';
+import { TerrainCell, TempoState, WuXing } from '../innovation';
 
 export interface Unit {
   id: number;
@@ -102,6 +102,11 @@ export interface BattleState {
   tempo: TempoState;
   /** 墨韵值（0..100），满值可主动释放「挥毫」大招 */
   ink?: number;
+  /** 理盘：战中赋行覆盖（字 → 五行），只在 BattleState 内，不入存档 */
+  glyphElements: Record<string, WuXing>;
+  /** 理盘：赋行冷却剩余（ms）与本场赋行次数，防止每帧挑克制属性 */
+  glyphAssignCooldownMs: number;
+  glyphAssignCount: number;
   /** 战斗暂停开关 */
   paused?: boolean;
   /** 每次状态变化的回调，由 React 订阅 */

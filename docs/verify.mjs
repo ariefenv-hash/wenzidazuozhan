@@ -121,12 +121,12 @@ async function goHQ(p) {
   await p.getByRole('button', { name: '出征' }).first().click(); await p.waitForTimeout(300);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(1200);
   ck('棋盘已渲染', await p.locator('[style*="aspect-ratio"]').count() >= 1);
-  ck('手牌 >=3', await p.locator('main button').filter({ hasText: /蓝/ }).count() >= 3);
+  ck('手牌 >=3', await p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ }).count() >= 3);
   ck('战术指令 5 个', await p.locator('main button').filter({ hasText: /增援|疗阵|雷击|凝墨|疾书/ }).count() >= 5);
   const board = p.locator('[style*="aspect-ratio"]').first();
   const bb = await board.boundingBox();
   if (bb) {
-    const card = p.locator('main button').filter({ hasText: /蓝/ }).first();
+    const card = p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ }).first();
     const cb = await card.boundingBox();
     if (cb) {
       await p.mouse.move(cb.x + cb.width / 2, cb.y + cb.height / 2);

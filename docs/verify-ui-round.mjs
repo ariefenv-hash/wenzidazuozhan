@@ -183,7 +183,7 @@ async function open(width = 1280, height = 900) {
   const { ctx, p, errs } = await open(1280, 900);
   await p.getByRole('button', { name: /出征 第/ }).click(); await p.waitForTimeout(900);
   const board = p.locator('[style*="aspect-ratio"]').first();
-  const card = p.locator('main button').filter({ hasText: /蓝/ }).first();
+  const card = p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ }).first();
   ck('手牌卡片 >= 64px（触摸友好）', await card.evaluate(e => {
     const r = e.getBoundingClientRect(); return r.width >= 64 && r.height >= 64;
   }));

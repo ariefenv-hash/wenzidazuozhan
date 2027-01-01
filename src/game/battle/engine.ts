@@ -21,8 +21,11 @@ import { BattleState, Unit } from './types';
 import {
   FUSION_SCALE, findFusion, rollTerrainLayout, terrainSummary, TerrainId,
   emptyTempo, advanceTempo, TEMPO_BONUS, strokesOf,
-  selectBestFusionPair, activeIdiomsForChars, INK_BURST,
+  selectBestFusionPair, activeIdiomsForChars, INK_BURST, GLYPH_ASSIGN, WU_XING, WuXing,
+  glyphOf,
 } from '../innovation';
+
+function elementOfBase(char: string): WuXing { return glyphOf(char)?.element ?? '土'; }
 
 export type BattleMode = 'campaign' | 'trial' | 'arena' | 'ascend';
 
@@ -89,6 +92,9 @@ export function initBattleState(mode: BattleMode, level: number): BattleState {
     fusionCount: 0,
     tempo: emptyTempo(),
     ink: 0,
+    glyphElements: {},
+    glyphAssignCooldownMs: 0,
+    glyphAssignCount: 0,
     paused: false,
   };
 }
@@ -221,9 +227,12 @@ export function triggerInkBurst(state: BattleState): boolean {
  * 合字战术：在场上己方单位里按 selectBestFusionPair 选最优配方（支持一阶与二阶破境），
  * 合成为带「合文」技能的合体字；无配方时退化为「拆字为锋」全军攻速 +25%。
  */
-export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnType<typeof findFusion> } {
+export function tryFuse(state: BattleState, pair?: [Unit, Unit]): { fused: boolean; recipe?: ReturnType<typeof findFusion> } {
   const mine = state.units.filter(u => u.alive && u.team === 'player');
-  const found = selectBestFusionPair(mine);
+  const chosen = pair && pair[0] !== pair[1] && pair.every(u => mine.includes(u))
+    ? { pair, recipe: findFusion(pair[0].char, pair[1].char) }
+    : null;
+  const found = chosen?.recipe ? { pair: chosen.pair, recipe: chosen.recipe } : selectBestFusionPair(mine);
   const picked = found?.pair ?? null;
   if (!picked || !found) {
     state.timedBuffs.push({ kind: 'split', remainingMs: 8000, team: 'player' });
@@ -272,6 +281,58 @@ export function tryFuse(state: BattleState): { fused: boolean; recipe?: ReturnTy
   return { fused: true, recipe: r };
 }
 
+/** 理盘·合字台：当前场上全部可合对（含二阶），供玩家点选而非自动挑最优 */
+export function listFusionPairs(state: BattleState): { a: Unit; b: Unit; result: string; tier: number }[] {
+  const mine = state.units.filter(u => u.alive && u.team === 'player');
+  const out: { a: Unit; b: Unit; result: string; tier: number }[] = [];
+  for (let i = 0; i < mine.length; i++) {
+    for (let j = i + 1; j < mine.length; j++) {
+      const r = findFusion(mine[i].char, mine[j].char);
+      if (r) out.push({ a: mine[i], b: mine[j], result: r.result, tier: r.tier ?? 1 });
+    }
+  }
+  return out;
+}
+
+/** 理盘·合字台：玩家点选一对再合，扣蓝与自动挑最优同口径 */
+export function fusePair(state: BattleState, a: Unit, b: Unit): boolean {
+  const t = TACTICS.find(v => v.id === 'fuse');
+  if (!t || state.gameOver || state.mana < t.cost) return false;
+  const mine = state.units.filter(u => u.alive && u.team === 'player');
+  if (a === b || !mine.includes(a) || !mine.includes(b)) return false;
+  const r = findFusion(a.char, b.char);
+  if (!r) return false;
+  state.mana -= t.cost;
+  game.stats.tacticsUsed += 1;
+  state.metrics.tactics += 1;
+  const res = tryFuse(state, [a, b]);
+  state.log.unshift(`战术“${t.name}”发动`);
+  notify();
+  return res.fused;
+}
+
+/** 理盘·赋行：战中可改字的五行；每行配额 + 墨韵代价 + 冷却，防一键最优 */
+export function assignGlyphElement(state: BattleState, char: string, el: WuXing): { ok: boolean; reason?: string } {
+  if (state.gameOver) return { ok: false, reason: '战斗已结束' };
+  if (!WU_XING.includes(el)) return { ok: false, reason: '未知五行' };
+  if (state.glyphAssignCooldownMs > 0) return { ok: false, reason: `赋行冷却 ${Math.ceil(state.glyphAssignCooldownMs / 1000)}s` };
+  const owned = state.hand.some(id => SOLDIER_DATA.find(s => s.id === id)?.name === char)
+    || state.units.some(u => u.alive && u.team === 'player' && u.char === char);
+  if (!owned) return { ok: false, reason: '该字不在本局可用字中' };
+  if ((state.ink ?? 0) < GLYPH_ASSIGN.inkCost) return { ok: false, reason: `墨韵不足 ${GLYPH_ASSIGN.inkCost}` };
+  const others = Object.entries(state.glyphElements).filter(([c, v]) => c !== char && v === el).length;
+  if (state.glyphElements[char] !== el && others >= GLYPH_ASSIGN.quotaPerElement)
+    return { ok: false, reason: `「${el}」行配额已满（${GLYPH_ASSIGN.quotaPerElement} 字）` };
+  state.ink = (state.ink ?? 0) - GLYPH_ASSIGN.inkCost;
+  if (el === elementOfBase(char)) delete state.glyphElements[char];
+  else state.glyphElements[char] = el;
+  state.glyphAssignCooldownMs = GLYPH_ASSIGN.cooldownMs;
+  state.glyphAssignCount += 1;
+  state.log.unshift(`赋行：「${char}」改隶 ${el}（墨韵 −${GLYPH_ASSIGN.inkCost}，冷却 ${GLYPH_ASSIGN.cooldownMs / 1000}s）`);
+  notify();
+  return { ok: true };
+}
+
 function triggerEvent(state: BattleState) {
   const ev = rollBattleEvent();
   state.activeEvent = { name: ev.name, desc: ev.desc, remainingMs: 20000, kind: ev.kind };
@@ -312,6 +373,7 @@ export function stepBattle(state: BattleState, dtSec: number) {
       && (u.skillUnlockLevel === null || u.soldierLevel >= u.skillUnlockLevel)) ? 1.5 : 1);
   state.mana = Math.min(state.maxMana, state.mana + dt * regen);
 
+  state.glyphAssignCooldownMs = Math.max(0, state.glyphAssignCooldownMs - dt * 1000);
   state.timedBuffs = state.timedBuffs.filter(b => (b.remainingMs -= dt * 1000) > 0);
   if (state.activeEvent) {
     state.activeEvent.remainingMs -= dt * 1000;

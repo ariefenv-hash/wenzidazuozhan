@@ -309,7 +309,7 @@ M3E 2025-05 后 navigation drawer 不再推荐，改用 expanded rail；Web 官�
   底栏 64dp flexible（compact 垂直 / medium 水平）。本仓 px 为 dp 近似。
 - **modal expanded rail（280px，带 scrim）取代原底部抽屉**用于 rail 模式；
   bar 模式仍是底部 sheet。`motion.ts` 加 `rail-in`/`rail-out` 两个 WAAPI 场景。
-- 战斗屏在 ≥1200dp 收起辅助窗格，保证棋盘全宽（每个目的地独立处理大小调整事件）。
+- 战斗屏不渲染主菜单辅助窗格；左右双盘常驻分屏承载全部字理机制（每个目的地独立处理大小调整事件）。
 
 ### 如实留口
 

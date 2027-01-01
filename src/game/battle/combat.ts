@@ -9,10 +9,15 @@ import { dist, distToPoint } from './geometry';
 import { BattleState, Unit } from './types';
 import { playCue } from '../audio';
 import {
-  elementOf, wuXingRelation, WU_XING_BONUS, terrainBonusFor, FUSION_SCALE,
+  elementOf, WuXing, wuXingRelation, WU_XING_BONUS, terrainBonusFor, FUSION_SCALE,
   radicalChain, generateChain, chainFactor, RADICAL_BONUS, GENERATE_BONUS, TEMPO_BONUS,
   activeIdiomsForChars, INK_BURST,
 } from '../innovation';
+
+/** 理盘赋行优先，否则回落到 GLYPH_PROFILES 静态表（战中可改，不写存档） */
+export function stateElement(state: BattleState, char: string): WuXing {
+  return state.glyphElements?.[char] ?? elementOf(char);
+}
 
 export interface DamageResult { dmg: number; crit: boolean; skill?: string; radical?: number; generate?: number }
 
@@ -162,7 +167,7 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
 
   // 字理相克：仅对「有字的敌方单位」生效，打墙 / 大本营不套五行
   const targetChar = 'team' in target ? (target as Unit).char : '';
-  const overcome = targetChar && wuXingRelation(elementOf(attacker.char), elementOf(targetChar)) === 'overcome';
+  const overcome = targetChar && wuXingRelation(stateElement(state, attacker.char), stateElement(state, targetChar)) === 'overcome';
   if (overcome) {
     dmg *= WU_XING_BONUS.overcome * idiom.elementalAmp;
     if (attacker.team === 'player') {
@@ -176,7 +181,7 @@ export function resolveDamage(attacker: Unit, target: Unit | { hp: number; maxHp
   const allies = state.units.filter(u => u.alive && u.team === attacker.team && u !== attacker)
     .map(u => ({ char: u.char, x: u.x, y: u.y }));
   const rc = radicalChain(node, allies);
-  const gc = generateChain(node, allies);
+  const gc = generateChain(node, allies, c => stateElement(state, c));
   state.metrics.radicalBest = Math.max(state.metrics.radicalBest, rc.length);
   state.metrics.generateBest = Math.max(state.metrics.generateBest, gc.length);
   if (rc.length >= 2) dmg *= chainFactor(rc.length, RADICAL_BONUS.perLink, RADICAL_BONUS.maxLinks);
@@ -207,7 +212,7 @@ function dealToUnit(attacker: Unit, target: Unit, state: BattleState) {
   target.hp -= reduced;
   target.flashMs = 200;
   if (r.crit) playCue('crit');
-  const xk = wuXingRelation(elementOf(attacker.char), elementOf(target.char)) === 'overcome' ? ' 相克' : '';
+  const xk = wuXingRelation(stateElement(state, attacker.char), stateElement(state, target.char)) === 'overcome' ? ' 相克' : '';
   const rc = r.radical && r.radical >= 2 ? ` 同旁×${r.radical}` : '';
   const gc = r.generate && r.generate >= 2 ? ` 相生×${r.generate}` : '';
   state.log.unshift(`${attacker.team === 'player' ? '我方' : '敌方'}${attacker.char}${xk}${rc}${gc}${r.crit ? ' 暴击' : ''}${r.skill ? ` [${r.skill}]` : ''} → ${target.char} -${Math.round(reduced)}`);

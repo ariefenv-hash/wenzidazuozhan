@@ -96,25 +96,25 @@ const state = p => p.evaluate(k => JSON.parse(localStorage.getItem(k) || '{}'), 
   const gridTxt = await p.locator('[data-terrain-grid]').innerText();
   ck('地形格带名称角标', ['墨池', '竹简', '烽火', '金石', '沙盘', '高地'].filter(n => gridTxt.includes(n)).length >= 3,
     gridTxt.slice(0, 60).replace(/\n/g, ' '));
-  ck('战术含合字与题铭', await p.locator('main button').filter({ hasText: /^合字/ }).count() === 1
-    && await p.locator('main button').filter({ hasText: /^题铭/ }).count() === 1);
+  ck('战术含合字与题铭', await p.locator('[data-tactic="fuse"]').count() === 1
+    && await p.locator('[data-tactic="inscribe"]').count() === 1);
   ck('战术总数 7', await p.locator('main button').filter({ hasText: /增援|疗阵|雷击|凝墨|疾书|合字|题铭/ }).count() >= 7);
 
   // 落「日」「月」两字（手牌前两张按 deployedIds），再点合字
-  const cards = p.locator('main button').filter({ hasText: /蓝/ });
+  const cards = p.locator('[data-hand-tray] button').filter({ hasText: /蓝/ });
   const c0 = await cards.nth(0).innerText(), c1 = await cards.nth(1).innerText();
   ck('手牌前两张为日/月', c0.includes('日') && c1.includes('月'), `${c0.trim()} / ${c1.trim()}`);
   for (let i = 0; i < 2; i++) {
     const bb = await cards.nth(i).boundingBox();
     if (bb) { await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.up(); await p.waitForTimeout(140); }
   }
-  await p.locator('main button').filter({ hasText: /^合字/ }).first().click();
+  await p.locator('[data-tactic="fuse"]').click();
   await p.waitForTimeout(300);
   ck('合字后出现合体字角标', await p.locator('[data-fused-mark]').count() >= 1);
   ck('合体字「明」上场', (await p.locator('[style*="aspect-ratio"]').first().innerText()).includes('明'));
   ck('合字特效出现', await p.locator('[data-fx="fusion"]').count() >= 1);
   ck('战报出现合字行', /合字：|二阶合字：/.test(await p.locator('main').innerText()));
-  ck('题铭战术可点', await p.locator('main button').filter({ hasText: /^题铭/ }).first().click().then(() => true).catch(() => false));
+  ck('题铭战术可点', await p.locator('[data-tactic="inscribe"]').click().then(() => true).catch(() => false));
 
   // 长局观察相克战报与拆字兜底
   let xk = false;
